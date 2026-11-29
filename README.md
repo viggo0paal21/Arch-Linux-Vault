@@ -18,10 +18,10 @@ Already have the vault on the PC: `~/config-backup/install.sh`. Run it as your n
 
 What it does:
 
-1. **Programs:** `pacman -Syu`, then everything my configs need with `pacman -S --needed`; anything pacman doesn't know comes from the AUR with yay (yay gets installed if missing). `lib32-mangohud` needs the [multilib] repo.
+1. **Programs:** `pacman -Syu`, then everything my configs need with `pacman -S --needed`; anything pacman doesn't know comes from the AUR with yay (yay gets installed if missing). `lib32-mangohud` and `steam` need the [multilib] repo. TIDAL (`com.mastermindzh.tidal-hifi`) comes from Flathub.
 2. **Backup:** every file that is about to be replaced and differs is copied to `~/.config-backup-before-install-<date>` first.
 3. **Files:** every folder → `~/.config/<folder>`, `starship.toml` and `mimeapps.list` → `~/.config/`, `home/` → `~`.
-4. **Extras:** bluetooth at boot, Nautilus as file manager, gsettings: GTK theme `adw-gtk3-dark`, dark mode, cursor `breeze_cursors` 24, icon theme `rice`, blueman tray icon off (Waybar has its own bluetooth module), font cache.
+4. **Extras:** bluetooth at boot, Nautilus as file manager, gsettings: GTK theme `adw-gtk3-dark`, dark mode, cursor `breeze_cursors` 24, icon theme `rice`, blueman tray icon off (Waybar has its own bluetooth module), font cache; if Millennium is installed: Steam theme [transparent-steam](https://github.com/undyingwraith/transparent-steam) and plugin [Steam Linux Transparency](https://github.com/NJMRgit/STLT) downloaded.
 
 **Not touched:** `~/.zshrc`, SDDM, anything in `/etc`.
 
@@ -44,6 +44,8 @@ Options: `--yes` (no question at the start), `--no-packages` (only copy the file
 | `xdg-desktop-portal/` | `~/.config/xdg-desktop-portal/` | `hyprland-portals.conf`: file dialogs come from the GTK portal (own program, so `gtk-3.0/gtk.css` glass works); without it Zen draws its own opaque dialog |
 | `MangoHud/` | `~/.config/MangoHud/` | `MangoHud.conf`: FPS limit 162 (`late`), overlay hidden (`no_display`, Shift+F12) with rounded 0.8 background, vsync settings; per game: `cs2.conf`, `lichii.conf`, `UnleashedRecomp.conf` |
 | `Vencord/themes/` | `~/.config/Vencord/themes/` | Discord glass themes: `glass.theme.css` (Glass 80: panels 80 % black with 10 px gaps) and `glass-flat.theme.css` (one 80 % surface). Enable only one. Window transparency + active theme are set once in Discord (Vencord settings are not in the vault) |
+| `millennium/` | `~/.config/millennium/` | Steam glass: `quick.css` (Millennium Quick CSS, puts 0.8 black over the theme transparent-steam). Needs the plugin Steam Linux Transparency, otherwise Steam's window has no alpha and stays black. Theme + plugin are switched on once in Steam > Millennium (Millennium's `config.json` is not in the vault); if the main window stays black, open Big Picture once and leave it |
+| `home/.var/app/com.mastermindzh.tidal-hifi/config/tidal-hifi/themes/glass.css` | same path in `~` | TIDAL glass theme: `body` 0.8 black, TIDAL's black layers (sidebar, main, header, section headers, Now Playing) transparent; in Now Playing the page underneath and the blurred cover are hidden, so the wallpaper shows. Select it in TIDAL: Ctrl+= > Theming > Current theme: glass, plus General > System > Window transparency (tidal-hifi's `config.json` is not in the vault, it has account data) |
 | `systemd/` | `~/.config/systemd/` | arch-update timer: weekly |
 | `vibrantLinux/` | `~/.config/vibrantLinux/` | per-app saturation |
 | `mimeapps.list` | `~/.config/` | Zen as default browser, imv for JPEG/PNG |

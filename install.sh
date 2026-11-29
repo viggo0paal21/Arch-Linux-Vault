@@ -64,6 +64,9 @@ PACKAGES=(
     vibrantlinux                       # per-app color saturation
     # gaming (MANGOHUD=1 in hypr/performance.lua, settings in MangoHud/)
     mangohud lib32-mangohud
+    steam                              # needs the [multilib] repo
+    millennium                         # Steam themes/plugins (AUR), my Quick CSS in millennium/
+    flatpak                            # TIDAL (tidal-hifi) comes from Flathub, my theme in home/.var/
 )
 
 # Vault folders that are NOT ~/.config folders
@@ -163,7 +166,7 @@ info "Home:    $HOME"
 [ "$DO_PACKAGES" -eq 1 ] && info "1. install programs (pacman --needed, AUR via yay)"
 info "2. back up files that get replaced to: $BACKUP"
 info "3. copy my config files from the vault (existing ones are replaced)"
-info "4. extras: bluetooth at boot, Nautilus as file manager, GTK theme adw-gtk3-dark, icons rice, blueman tray icon off, font cache"
+info "4. extras: bluetooth at boot, Nautilus as file manager, GTK theme adw-gtk3-dark, icons rice, blueman tray icon off, font cache, Steam theme + plugin for Millennium"
 info "not touched: ~/.zshrc, SDDM, /etc"
 
 if [ "$ASSUME_YES" -eq 0 ]; then
@@ -187,7 +190,7 @@ if [ "$DO_PACKAGES" -eq 1 ]; then
     for p in "${PACKAGES[@]}"; do
         if pacman -Si "$p" >/dev/null 2>&1; then
             official+=("$p")
-        elif [[ "$p" == lib32-* ]]; then
+        elif [[ "$p" == lib32-* || "$p" == steam ]]; then
             warn "$p skipped: needs the [multilib] repo (enable it in /etc/pacman.conf)"
         else
             aur+=("$p")
@@ -206,6 +209,13 @@ if [ "$DO_PACKAGES" -eq 1 ]; then
             rm -rf "$tmp"
         fi
         yay -S --needed "${aur[@]}" || warn "some AUR packages failed, see the output above"
+    fi
+
+    # TIDAL as Flatpak (system-wide, like on my PC: settings in ~/.var/app/com.mastermindzh.tidal-hifi)
+    if command -v flatpak >/dev/null; then
+        { sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo \
+            && sudo flatpak install -y flathub com.mastermindzh.tidal-hifi; } \
+            || warn "TIDAL (tidal-hifi) could not be installed from Flathub"
     fi
 else
     say "1. Skipping programs (--no-packages)"
@@ -266,8 +276,32 @@ fi
 if command -v fc-cache >/dev/null; then
     fc-cache -f >/dev/null && info "font cache rebuilt"
 fi
+# Steam glass: theme transparent-steam + plugin Steam Linux Transparency (STLT) for Millennium,
+# my Quick CSS (0.8 black over the theme) was copied from millennium/ above
+if [ -d /usr/lib/millennium ]; then   # Millennium is installed (millennium or millennium-git)
+    st_theme="$HOME/.local/share/Steam/millennium/themes/transparent-steam"
+    if [ -d "$st_theme/.git" ]; then
+        git -C "$st_theme" pull --ff-only >/dev/null 2>&1 && info "Steam theme transparent-steam updated"
+    elif [ ! -e "$st_theme" ]; then
+        git clone --depth 1 https://github.com/undyingwraith/transparent-steam "$st_theme" >/dev/null 2>&1 \
+            && info "Steam theme transparent-steam downloaded" \
+            || warn "could not download the Steam theme transparent-steam"
+    fi
+    stlt="$HOME/.local/share/millennium/plugins/steam-linux-transparency.star"
+    mkdir -p "$(dirname "$stlt")"
+    if curl -fsSL -o "$stlt.tmp" https://github.com/NJMRgit/STLT/releases/latest/download/steam-linux-transparency.star; then
+        mv "$stlt.tmp" "$stlt" && info "Steam plugin Steam Linux Transparency downloaded"
+    else
+        rm -f "$stlt.tmp"
+        warn "could not download the Steam plugin Steam Linux Transparency"
+    fi
+fi
 
 say "Done"
 info "Log out and back in (or reboot) so Hyprland, Waybar and the environment variables load."
 info "Discord glass: run the Vencord installer once (app menu: Vencord Installer), then in Discord:"
 info "  Settings > Vencord > enable 'Enable window transparency', Themes > enable glass.theme.css"
+info "Steam glass: Steam > Millennium > Themes: use 'Transparent', Plugins: enable 'Steam Linux Transparency'."
+info "  Main window still black: open Big Picture once and leave it again."
+info "TIDAL glass: Ctrl+= > General > System: enable 'Window transparency', Theming > Current theme: glass,"
+info "  then restart TIDAL."

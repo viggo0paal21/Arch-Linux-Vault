@@ -1,0 +1,19 @@
+body {
+    background: rgba(0, 0, 0, 0.8) !important;
+}
+
+#main,
+#mainHeader,
+#sidebar,
+#nowPlaying,
+#nowPlaying > [class*="_background_"],
+[data-test="main-layout-sidebar-wrapper"],
+[class*="_sectionHeader_"] {
+    background-color: transparent !important;
+}
+
+#nowPlaying > [class*="_background_"],
+[class*="_scrollSlot_"][class*="_nowPlayingVisible_"],
+[data-test="main-layout-sidebar-wrapper"][class*="_nowPlayingVisible_"] {
+    visibility: hidden !important;
+}
