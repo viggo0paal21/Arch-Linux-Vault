@@ -36,13 +36,13 @@ Options: `--yes` (no question at the start), `--no-packages` (only copy the file
 | `rofi/` | `~/.config/rofi/` | launcher: `config.rasi` (only app names) + my theme `Modern-Theme.rasi` (matches bold, no underline; `config-beispiel.rasi` = the dumped default as reference) |
 | `swaync/` | `~/.config/swaync/` | `style.css`: copy of the swaync default theme with black 0.8 instead of grey (`--noti-bg`, `--cc-bg`), hover 5 % white. Reload: `swaync-client -rs` |
 | `kitty/` | `~/.config/kitty/` | terminal: 0.8 opacity, beam cursor with trail, `sync_to_monitor no` |
-| `fastfetch/` | `~/.config/fastfetch/` | `config.jsonc` (big), `ff.jsonc` (small) |
+| `fastfetch/` | `~/.config/fastfetch/` | `config.jsonc` (big, logo `logo-16.txt`), `ff.jsonc` (small), logo files (`anime.txt` = original, `logo-16.txt` / `logo-gross.txt` = scaled to 16 / 19 lines) |
 | `starship.toml` | `~/.config/` | prompt |
 | `gtk-3.0/` | `~/.config/gtk-3.0/` | `gtk.css` (glass look for GTK 3, dialogs and Waybar, transparent sidebars, no CSD shadow, menus + tooltips 10px round with 1px white border), `settings.ini` (theme `adw-gtk3-dark`), `bookmarks` |
 | `gtk-4.0/` | `~/.config/gtk-4.0/` | `gtk.css` (libadwaita variables: glass, white accent; views and toolbarviews inside a window transparent so only one 0.8 layer; menus + tooltips 10px round with 1px white border), `settings.ini` |
 | `xsettingsd/` | `~/.config/xsettingsd/` | GTK theme + icon theme for X11 apps (Zen, file dialog) |
 | `xdg-desktop-portal/` | `~/.config/xdg-desktop-portal/` | `hyprland-portals.conf`: file dialogs come from the GTK portal (own program, so `gtk-3.0/gtk.css` glass works); without it Zen draws its own opaque dialog |
-| `MangoHud/` | `~/.config/MangoHud/` | `MangoHud.conf`: FPS limit 162 (`late`), overlay hidden (`no_display`, Shift+F12), vsync settings; per game: `cs2.conf`, `lichii.conf`, `UnleashedRecomp.conf` |
+| `MangoHud/` | `~/.config/MangoHud/` | `MangoHud.conf`: FPS limit 162 (`late`), overlay hidden (`no_display`, Shift+F12) with rounded 0.8 background, vsync settings; per game: `cs2.conf`, `lichii.conf`, `UnleashedRecomp.conf` |
 | `Vencord/themes/` | `~/.config/Vencord/themes/` | Discord glass themes: `glass.theme.css` (Glass 80: panels 80 % black with 10 px gaps) and `glass-flat.theme.css` (one 80 % surface). Enable only one. Window transparency + active theme are set once in Discord (Vencord settings are not in the vault) |
 | `systemd/` | `~/.config/systemd/` | arch-update timer: weekly |
 | `vibrantLinux/` | `~/.config/vibrantLinux/` | per-app saturation |
@@ -53,7 +53,8 @@ Options: `--yes` (no question at the start), `--no-packages` (only copy the file
 
 Notes:
 
-- `fastfetch/config.jsonc` points to `~/.config/fastfetch/hent.txt` (my logo). That file is deliberately **not** in this public repo.
+- MangoHud uses a `MangoHud.conf` **in a game's install folder** before `~/.config/MangoHud/MangoHud.conf`. Old GOverlay files there (e.g. `steamapps/common/Half-Life 2/MangoHud.conf` with `fps_limit=165`) override the 162 cap. Find them: `find ~/.local/share/Steam/steamapps/common -maxdepth 3 -name MangoHud.conf`
+- `hent.txt` (old fastfetch logo) is deliberately **not** in this public repo.
 - `hyprland.lua` starts `~/.local/bin/wallpaper-restore` at login. That script belongs to the old rice (`legacy-ai/home/.local/bin/`), my version doesn't install it.
 
 ## Old AI rice (legacy)

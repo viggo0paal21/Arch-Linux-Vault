@@ -9,7 +9,7 @@
     // GROSSES ARCH-LOGO IN WEISS
     "logo": {
         "type": "file",
-        "source": "/home/viggo/.config/fastfetch/hent.txt",
+        "source": "/home/viggo/.config/fastfetch/logo-16.txt",
         "color": { "1": "white", "2": "white" },
         "padding": { "left": 1, "right": 3 }
     },

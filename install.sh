@@ -57,6 +57,7 @@ PACKAGES=(
     # apps
     nautilus
     imv                                # image viewer (default for JPEG/PNG in mimeapps.list)
+    micro                              # terminal editor (default for empty files in mimeapps.list)
     discord vencord-installer-bin      # Discord + Vencord for the glass themes in Vencord/themes
     zen-browser-bin                    # starts through XWayland, see home/.local/share/applications/zen.desktop
     arch-update                        # update icon in the tray (hypr/system.lua)

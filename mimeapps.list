@@ -11,6 +11,7 @@ application/x-extension-xhtml=zen.desktop
 application/x-extension-xht=zen.desktop
 image/jpeg=imv.desktop
 image/png=imv.desktop
+application/x-zerosize=micro.desktop
 
 [Added Associations]
 x-scheme-handler/http=zen.desktop;
@@ -25,3 +26,4 @@ application/x-extension-xhtml=zen.desktop;
 application/x-extension-xht=zen.desktop;
 image/jpeg=imv.desktop;
 image/png=imv.desktop;
+application/x-zerosize=chromium.desktop;micro.desktop;
