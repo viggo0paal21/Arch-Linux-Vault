@@ -35,6 +35,7 @@ set -euo pipefail
 PACKAGES=(
     # Hyprland and its tools
     hyprland hyprpolkitagent
+    hyprlock                           # lock screen (hypr/hyprlock.conf, looks like my old SDDM theme)
     xdg-desktop-portal xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
     grim slurp wl-clipboard            # screenshot bind (Super + Shift + S)
     # bar, launcher, notifications, terminal (all started in hypr/hyprland.lua)

@@ -31,7 +31,8 @@ Options: `--yes` (no question at the start), `--no-packages` (only copy the file
 
 | Folder / file | → on the PC | What |
 |---|---|---|
-| `hypr/` | `~/.config/hypr/` | Hyprland (Lua): `hyprland.lua` (dwindle: `preserve_split`, new windows always right/bottom), `system.lua`, `performance.lua`, `hyprtoolkit.conf` (screen share picker), avatars |
+| `hypr/` | `~/.config/hypr/` | Hyprland (Lua): `hyprland.lua` (dwindle: `preserve_split`, new windows always right/bottom), `system.lua`, `performance.lua`, `hyprtoolkit.conf` (screen share picker), `hyprlock.conf` (lock screen in the layout of my old SDDM theme "rice": blurred `sddm/rice/background.jpg`, clock, date, `avatar.png`, name, password field), avatars |
+| `sddm/rice/background.jpg` | `~/.config/sddm/rice/` | background picture for `hypr/hyprlock.conf` (path is written there as `/home/viggo/...`) |
 | `waybar/` | `~/.config/waybar/` | bar: `config.jsonc`, `style.css` (logo click = rofi, grey inactive workspaces, bluetooth with connection count → adw-bluetooth, Wi-Fi click → nm-wifi-gui, volume slider slides out on hover (`group/volume` drawer)) |
 | `rofi/` | `~/.config/rofi/` | launcher: `config.rasi` (only app names) + my theme `Modern-Theme.rasi` (matches bold, no underline; `config-beispiel.rasi` = the dumped default as reference) |
 | `swaync/` | `~/.config/swaync/` | `style.css`: copy of the swaync default theme with black 0.8 instead of grey (`--noti-bg`, `--cc-bg`), hover 5 % white. Reload: `swaync-client -rs` |
@@ -51,6 +52,7 @@ Options: `--yes` (no question at the start), `--no-packages` (only copy the file
 | `mimeapps.list` | `~/.config/` | Zen as default browser, imv for JPEG/PNG |
 | `home/.local/bin/check-direct-scanout` | `~/.local/bin/` | Super + Home (bind in `performance.lua`) |
 | `home/.local/share/applications/zen.desktop` | `~/.local/share/applications/` | starts Zen through XWayland |
+| `home/.local/share/icons/default/index.theme` | `~/.local/share/icons/default/` | cursor theme "default" = `breeze_cursors`, for X11 apps that don't read `XCURSOR_THEME` (e.g. Steam) |
 | `home/.local/share/icons/rice/` | `~/.local/share/icons/rice/` | icon theme: Adwaita, only the folders white and filled (`Inherits=Adwaita,hicolor`, app icons stay default) |
 
 Notes:
