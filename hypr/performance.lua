@@ -58,7 +58,7 @@ hl.config({
 -- videos: no tearing, no VRR (otherwise it flickers)
 hl.window_rule({
     name      = "no-tearing-video",
-    match     = { class = "crunchyroll|firefox" },
+    match     = { class = "zen|crunchyroll|firefox" },
     no_vrr    = true,
     immediate = false,
 })
