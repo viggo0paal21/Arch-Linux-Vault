@@ -56,6 +56,7 @@ PACKAGES=(
     # apps
     nautilus
     imv                                # image viewer (default for JPEG/PNG in mimeapps.list)
+    discord vencord-installer-bin      # Discord + Vencord for the glass themes in Vencord/themes
     zen-browser-bin                    # starts through XWayland, see home/.local/share/applications/zen.desktop
     arch-update                        # update icon in the tray (hypr/system.lua)
     vibrantlinux                       # per-app color saturation
@@ -266,3 +267,5 @@ fi
 
 say "Done"
 info "Log out and back in (or reboot) so Hyprland, Waybar and the environment variables load."
+info "Discord glass: run the Vencord installer once (app menu: Vencord Installer), then in Discord:"
+info "  Settings > Vencord > enable 'Enable window transparency', Themes > enable glass.theme.css"

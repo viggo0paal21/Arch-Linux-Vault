@@ -42,6 +42,7 @@ Options: `--yes` (no question at the start), `--no-packages` (only copy the file
 | `xsettingsd/` | `~/.config/xsettingsd/` | GTK theme + icon theme for X11 apps (Zen, file dialog) |
 | `xdg-desktop-portal/` | `~/.config/xdg-desktop-portal/` | `hyprland-portals.conf`: file dialogs come from the GTK portal (own program, so `gtk-3.0/gtk.css` glass works); without it Zen draws its own opaque dialog |
 | `MangoHud/` | `~/.config/MangoHud/` | `MangoHud.conf`: FPS limit 162 (`late`), overlay hidden (`no_display`, Shift+F12), vsync settings; per game: `cs2.conf`, `lichii.conf`, `UnleashedRecomp.conf` |
+| `Vencord/themes/` | `~/.config/Vencord/themes/` | Discord glass themes: `glass.theme.css` (Glass 80: panels 80 % black with 10 px gaps) and `glass-flat.theme.css` (one 80 % surface). Enable only one. Window transparency + active theme are set once in Discord (Vencord settings are not in the vault) |
 | `systemd/` | `~/.config/systemd/` | arch-update timer: weekly |
 | `vibrantLinux/` | `~/.config/vibrantLinux/` | per-app saturation |
 | `mimeapps.list` | `~/.config/` | Zen as default browser, imv for JPEG/PNG |
