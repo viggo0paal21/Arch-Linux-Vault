@@ -55,6 +55,7 @@ PACKAGES=(
     qt6ct qt6-wayland                  # QT_QPA_PLATFORMTHEME=qt6ct (hypr/system.lua)
     # apps
     nautilus
+    imv                                # image viewer (default for JPEG/PNG in mimeapps.list)
     zen-browser-bin                    # starts through XWayland, see home/.local/share/applications/zen.desktop
     arch-update                        # update icon in the tray (hypr/system.lua)
     vibrantlinux                       # per-app color saturation

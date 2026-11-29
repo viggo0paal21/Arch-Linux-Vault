@@ -38,13 +38,13 @@ Options: `--yes` (no question at the start), `--no-packages` (only copy the file
 | `fastfetch/` | `~/.config/fastfetch/` | `config.jsonc` (big), `ff.jsonc` (small) |
 | `starship.toml` | `~/.config/` | prompt |
 | `gtk-3.0/` | `~/.config/gtk-3.0/` | `gtk.css` (glass look for GTK 3, dialogs and Waybar, transparent sidebars, no CSD shadow, menus + tooltips 10px round with 1px white border), `settings.ini` (theme `adw-gtk3-dark`), `bookmarks` |
-| `gtk-4.0/` | `~/.config/gtk-4.0/` | `gtk.css` (libadwaita variables: glass, white accent; menus + tooltips 10px round with 1px white border), `settings.ini` |
+| `gtk-4.0/` | `~/.config/gtk-4.0/` | `gtk.css` (libadwaita variables: glass, white accent; views inside a window transparent so only one 0.8 layer; menus + tooltips 10px round with 1px white border), `settings.ini` |
 | `xsettingsd/` | `~/.config/xsettingsd/` | GTK theme + icon theme for X11 apps (Zen, file dialog) |
 | `xdg-desktop-portal/` | `~/.config/xdg-desktop-portal/` | `hyprland-portals.conf`: file dialogs come from the GTK portal (own program, so `gtk-3.0/gtk.css` glass works); without it Zen draws its own opaque dialog |
 | `MangoHud/` | `~/.config/MangoHud/` | `MangoHud.conf`: FPS limit 162 (`late`), overlay hidden (`no_display`, Shift+F12), vsync settings; per game: `cs2.conf`, `lichii.conf`, `UnleashedRecomp.conf` |
 | `systemd/` | `~/.config/systemd/` | arch-update timer: weekly |
 | `vibrantLinux/` | `~/.config/vibrantLinux/` | per-app saturation |
-| `mimeapps.list` | `~/.config/` | Zen as default browser |
+| `mimeapps.list` | `~/.config/` | Zen as default browser, imv for JPEG/PNG |
 | `home/.local/bin/check-direct-scanout` | `~/.local/bin/` | Super + Home (bind in `performance.lua`) |
 | `home/.local/share/applications/zen.desktop` | `~/.local/share/applications/` | starts Zen through XWayland |
 | `home/.local/share/icons/rice/` | `~/.local/share/icons/rice/` | icon theme: Adwaita, only the folders white and filled (`Inherits=Adwaita,hicolor`, app icons stay default) |

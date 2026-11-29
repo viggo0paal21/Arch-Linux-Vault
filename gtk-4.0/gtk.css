@@ -33,3 +33,11 @@ tooltip {
     border: 1px solid #ffffff;
     border-radius: 10px;
 }
+
+.view .view {
+    background-color: transparent;
+}
+
+window.background .view {
+    background-color: transparent;
+}
