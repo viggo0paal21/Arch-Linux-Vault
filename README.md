@@ -32,7 +32,7 @@ Options: `--yes` (no question at the start), `--no-packages` (only copy the file
 | Folder / file | → on the PC | What |
 |---|---|---|
 | `hypr/` | `~/.config/hypr/` | Hyprland (Lua): `hyprland.lua` (dwindle: `preserve_split`, new windows always right/bottom), `system.lua`, `performance.lua`, `hyprtoolkit.conf` (screen share picker), avatars |
-| `waybar/` | `~/.config/waybar/` | bar: `config.jsonc`, `style.css` (logo click = rofi, grey inactive workspaces, bluetooth with connection count → adw-bluetooth, Wi-Fi click → nm-wifi-gui) |
+| `waybar/` | `~/.config/waybar/` | bar: `config.jsonc`, `style.css` (logo click = rofi, grey inactive workspaces, bluetooth with connection count → adw-bluetooth, Wi-Fi click → nm-wifi-gui, volume slider slides out on hover (`group/volume` drawer)) |
 | `rofi/` | `~/.config/rofi/` | launcher: `config.rasi` (only app names) + my theme `Modern-Theme.rasi` (matches bold, no underline; `config-beispiel.rasi` = the dumped default as reference) |
 | `swaync/` | `~/.config/swaync/` | `style.css`: copy of the swaync default theme with black 0.8 instead of grey (`--noti-bg`, `--cc-bg`), hover 5 % white. Reload: `swaync-client -rs` |
 | `kitty/` | `~/.config/kitty/` | terminal: 0.8 opacity, beam cursor with trail, `sync_to_monitor no` |

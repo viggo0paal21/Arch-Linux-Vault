@@ -19,7 +19,7 @@
     "tray",
     "cpu",
     "memory",
-    "pulseaudio",
+    "group/volume",
     "bluetooth",
     "network"
   ],
@@ -29,9 +29,9 @@
     "on-click": "activate",
     "tooltip": false,
     "format-icons": {
-        "active": "●", 
-        "default": "●", 
-        "empty": "●"
+      "active": "●",
+      "default": "●",
+      "empty": "●"
     }
   },
 
@@ -70,6 +70,27 @@
     "format-disconnected": "\udb81\uddaa",
     "on-click": "nm-wifi-gui"
   },
+
+
+
+
+  "group/volume": {
+  "orientation": "horizontal",
+  "drawer": {
+    "transition-duration": 300,
+    "transition-left-to-right": false
+  },
+  "modules": ["pulseaudio", "pulseaudio/slider"]
+},
+
+"pulseaudio/slider": {
+  "min": 0,
+  "max": 100,
+  "orientation": "horizontal"
+},
+
+
+
 
   "pulseaudio": {
     "format": "\uefcf {volume}%",
