@@ -31,14 +31,15 @@ Options: `--yes` (no question at the start), `--no-packages` (only copy the file
 
 | Folder / file | → on the PC | What |
 |---|---|---|
-| `hypr/` | `~/.config/hypr/` | Hyprland (Lua): `hyprland.lua`, `system.lua`, `performance.lua`, `hyprtoolkit.conf` (screen share picker), avatars |
-| `waybar/` | `~/.config/waybar/` | bar: `config.jsonc`, `style.css` (logo click = rofi, grey inactive workspaces, bluetooth with connection count → blueman-manager, Wi-Fi click → nm-wifi-gui) |
+| `hypr/` | `~/.config/hypr/` | Hyprland (Lua): `hyprland.lua` (dwindle: `preserve_split`, new windows always right/bottom), `system.lua`, `performance.lua`, `hyprtoolkit.conf` (screen share picker), avatars |
+| `waybar/` | `~/.config/waybar/` | bar: `config.jsonc`, `style.css` (logo click = rofi, grey inactive workspaces, bluetooth with connection count → adw-bluetooth, Wi-Fi click → nm-wifi-gui) |
 | `rofi/` | `~/.config/rofi/` | launcher: `config.rasi` (only app names) + my theme `Modern-Theme.rasi` (matches bold, no underline; `config-beispiel.rasi` = the dumped default as reference) |
+| `swaync/` | `~/.config/swaync/` | `style.css`: copy of the swaync default theme with black 0.8 instead of grey (`--noti-bg`, `--cc-bg`), hover 5 % white. Reload: `swaync-client -rs` |
 | `kitty/` | `~/.config/kitty/` | terminal: 0.8 opacity, beam cursor with trail, `sync_to_monitor no` |
 | `fastfetch/` | `~/.config/fastfetch/` | `config.jsonc` (big), `ff.jsonc` (small) |
 | `starship.toml` | `~/.config/` | prompt |
 | `gtk-3.0/` | `~/.config/gtk-3.0/` | `gtk.css` (glass look for GTK 3, dialogs and Waybar, transparent sidebars, no CSD shadow, menus + tooltips 10px round with 1px white border), `settings.ini` (theme `adw-gtk3-dark`), `bookmarks` |
-| `gtk-4.0/` | `~/.config/gtk-4.0/` | `gtk.css` (libadwaita variables: glass, white accent; views inside a window transparent so only one 0.8 layer; menus + tooltips 10px round with 1px white border), `settings.ini` |
+| `gtk-4.0/` | `~/.config/gtk-4.0/` | `gtk.css` (libadwaita variables: glass, white accent; views and toolbarviews inside a window transparent so only one 0.8 layer; menus + tooltips 10px round with 1px white border), `settings.ini` |
 | `xsettingsd/` | `~/.config/xsettingsd/` | GTK theme + icon theme for X11 apps (Zen, file dialog) |
 | `xdg-desktop-portal/` | `~/.config/xdg-desktop-portal/` | `hyprland-portals.conf`: file dialogs come from the GTK portal (own program, so `gtk-3.0/gtk.css` glass works); without it Zen draws its own opaque dialog |
 | `MangoHud/` | `~/.config/MangoHud/` | `MangoHud.conf`: FPS limit 162 (`late`), overlay hidden (`no_display`, Shift+F12), vsync settings; per game: `cs2.conf`, `lichii.conf`, `UnleashedRecomp.conf` |
@@ -54,7 +55,6 @@ Notes:
 
 - `fastfetch/config.jsonc` points to `~/.config/fastfetch/hent.txt` (my logo). That file is deliberately **not** in this public repo.
 - `hyprland.lua` starts `~/.local/bin/wallpaper-restore` at login. That script belongs to the old rice (`legacy-ai/home/.local/bin/`), my version doesn't install it.
-- swaync has no config here, it runs with its defaults.
 
 ## Old AI rice (legacy)
 

@@ -39,7 +39,8 @@ PACKAGES=(
     grim slurp wl-clipboard            # screenshot bind (Super + Shift + S)
     # bar, launcher, notifications, terminal (all started in hypr/hyprland.lua)
     waybar rofi swaync kitty
-    blueman bluez bluez-utils          # Waybar bluetooth module, click opens blueman-manager
+    blueman bluez bluez-utils          # blueman-applet in the autostart (pairing agent, auto-connect)
+    adw-bluetooth                      # Bluetooth window (libadwaita), click on the Waybar bluetooth module
     nm-wifi-gui                        # Wi-Fi GUI (libadwaita), click on the Waybar network module
     awww                               # wallpaper daemon (awww-daemon in the autostart)
     # terminal

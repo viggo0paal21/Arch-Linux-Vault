@@ -51,7 +51,7 @@
     "format-off": "\udb80\udcb2",
     "format-disabled": "",
     "format-connected": "\udb80\udcb1 {num_connections}",
-    "on-click": "blueman-manager"
+    "on-click": "adw-bluetooth"
   },
 
   "cpu": {

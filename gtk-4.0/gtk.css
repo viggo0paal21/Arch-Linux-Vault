@@ -41,3 +41,7 @@ tooltip {
 window.background .view {
     background-color: transparent;
 }
+
+window.background toolbarview {
+    background: none;
+}
