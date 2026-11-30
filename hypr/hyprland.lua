@@ -203,5 +203,10 @@ hl.window_rule({ match = { float = false, workspace = "f[1]" }, rounding = 0, bo
 
 hl.window_rule({ match = { float = false, workspace = "w[tv1]" }, border_size = 0 })
 hl.window_rule({ match = { float = false, workspace = "f[1]" }, border_size = 0 })
+--hl.window_rule({ match = { class = "fl64.exe" }, suppress_event = "fullscreen maximize" })
 
 
+
+
+
+hl.env("QT_QPA_PLATFORMTHEME", "qt6ct")

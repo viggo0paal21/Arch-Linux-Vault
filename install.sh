@@ -58,6 +58,7 @@ PACKAGES=(
     # apps
     nautilus
     imv                                # image viewer (default for JPEG/PNG in mimeapps.list)
+    mpv                                # video player (default for MP4 in mimeapps.list)
     micro                              # terminal editor (default for empty files in mimeapps.list)
     discord vencord-installer-bin      # Discord + Vencord for the glass themes in Vencord/themes
     zen-browser-bin                    # starts through XWayland, see home/.local/share/applications/zen.desktop
