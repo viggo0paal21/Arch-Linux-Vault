@@ -83,7 +83,11 @@ hl.config({
             passes = 2,
             popups = true,   -- auch Rechtsklick- und Aufklapp-Menues (Popups) blurren
         }
-    }
+    },
+
+        quirks = {
+        skip_non_kms_dmabuf_formats = true,
+    },
 })
 
 

@@ -77,3 +77,26 @@ hl.window_rule({
 
 -- Super + Home: shows whether direct scanout is active right now
 hl.bind("SUPER + Home", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.local/bin/check-direct-scanout"))
+
+
+
+
+-------------------
+---- GAMEMODE ----
+-------------------
+
+local function is_game(w)
+    local class = w.class or ""
+    return class:match("^steam_app_%d+$")
+        or class == "cs2"
+        or w.content_type == "game"
+end
+
+local gamemode_pids = {}
+
+hl.on("window.open", function(w)
+    if is_game(w) and w.pid and not gamemode_pids[w.pid] then
+        gamemode_pids[w.pid] = true
+        hl.exec_cmd("gamemoded --request=" .. w.pid)
+    end
+end)

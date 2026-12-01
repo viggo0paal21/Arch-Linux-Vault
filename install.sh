@@ -68,6 +68,7 @@ PACKAGES=(
     vibrantlinux                       # per-app color saturation
     # gaming (MANGOHUD=1 in hypr/performance.lua, settings in MangoHud/)
     mangohud lib32-mangohud
+    gamemode lib32-gamemode            # started automatically for game windows by performance.lua (no launch options)
     steam                              # needs the [multilib] repo
     millennium                         # Steam themes/plugins (AUR), my Quick CSS in millennium/
     flatpak                            # TIDAL (tidal-hifi) comes from Flathub, my theme in home/.var/
