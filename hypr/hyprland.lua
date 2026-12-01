@@ -34,6 +34,8 @@ hl.exec_cmd("awww-daemon")
 hl.exec_cmd("sleep 1 && ~/.local/bin/wallpaper-restore")   -- letztes Wallpaper (Waypaper oder Linux Wallpaper Engine)
 hl.exec_cmd("blueman-applet")
 hl.exec_cmd("xsettingsd")   -- Theme/Schrift fuer X11-Programme (Zen, Datei-Dialog)
+hl.exec_cmd("wl-paste --watch cliphist store")
+hl.exec_cmd("swayosd-server")
 end)
 
 
@@ -53,7 +55,7 @@ hl.config({
         gaps_out = { top = 10, right = 10, bottom = 10, left = 10 },
         border_size = 1,
         col = {
-            active_border   = "rgba(ffffffff)",
+            active_border   = "rgba(b0b0b0ff)",
             inactive_border = "rgba(444444ff)",
         },
         --==== FLOATING WINDOW SNAPPING ====--
@@ -95,14 +97,22 @@ hl.bind(mod .. " + mouse:272", hl.dsp.window.drag(), { mouse = true })
 hl.bind(mod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
 --hl.bind(mod .. " + V", hl.dsp.window.float({ action = "toggle" }))
 hl.bind(mod .. " + M", hl.dsp.exit())
-hl.bind(mod .. " + SHIFT + S", hl.dsp.exec_cmd("grim -g \"$(slurp)\" - | wl-copy"))
+hl.bind(mod .. " + SHIFT + S", hl.dsp.exec_cmd([[f=~/Pictures/Screenshots/$(date +%F_%H-%M-%S).png; grim -g "$(slurp)" "$f" && wl-copy < "$f"]]))
+hl.bind("Print", hl.dsp.exec_cmd([[f=~/Pictures/Screenshots/$(date +%F_%H-%M-%S).png; grim "$f" && wl-copy < "$f"]]))
 hl.bind(mod .. " + J", hl.dsp.layout("togglesplit"))
 hl.bind(mod .. " + SHIFT + C", hl.dsp.window.kill())
+hl.bind(mod .. " + SHIFT + V", hl.dsp.exec_cmd("cliphist list | rofi -dmenu -display-columns 2 | cliphist decode | wl-copy"))
 
 hl.bind(mod .. " + SHIFT + left",  hl.dsp.window.move({ direction = "left" }))
 hl.bind(mod .. " + SHIFT + right", hl.dsp.window.move({ direction = "right" }))
 hl.bind(mod .. " + SHIFT + up",    hl.dsp.window.move({ direction = "up" }))
 hl.bind(mod .. " + SHIFT + down",  hl.dsp.window.move({ direction = "down" }))
+hl.bind(mod .. " + L", hl.dsp.exec_cmd("pidof hyprlock || hyprlock"))
+hl.bind(mod .. " + F", hl.dsp.window.fullscreen())
+hl.bind(mod .. " + SHIFT + F", hl.dsp.window.fullscreen({ mode = "maximized" }))
+hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("swayosd-client --output-volume raise --max-volume 100"), { locked = true, repeating = true })
+hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("swayosd-client --output-volume lower"), { locked = true, repeating = true })
+hl.bind("XF86AudioMute", hl.dsp.exec_cmd("swayosd-client --output-volume mute-toggle"), { locked = true })
 
 -- Mit dem Nachbarn tauschen
 hl.bind(mod .. " + CTRL + left",  hl.dsp.window.swap({ direction = "left" }))
@@ -141,6 +151,7 @@ hl.animation({ leaf = "fade",        enabled = true, speed = 3.03 / tempo, bezie
 hl.layer_rule({ match = { namespace = "rofi" }, blur = true, ignore_alpha = 0 })
 hl.layer_rule({ match = { namespace = "waybar" }, blur = true, blur_popups = true,ignore_alpha = 0 })
 hl.layer_rule({ match = { namespace = "swaync-.*" }, blur = true, ignore_alpha = 0 })
+hl.layer_rule({ match = { namespace = "swayosd" }, blur = true, ignore_alpha = 0 })
 
 --====================================================================================--
 --====================================================================================--

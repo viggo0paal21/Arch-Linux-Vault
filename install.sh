@@ -37,7 +37,9 @@ PACKAGES=(
     hyprland hyprpolkitagent
     hyprlock                           # lock screen (hypr/hyprlock.conf, looks like my old SDDM theme)
     xdg-desktop-portal xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
-    grim slurp wl-clipboard            # screenshot bind (Super + Shift + S)
+    grim slurp wl-clipboard            # screenshots (Super + Shift + S area, Print whole screen) -> ~/Pictures/Screenshots + clipboard
+    cliphist                           # clipboard history (Super + Shift + V, picked in rofi)
+    swayosd                            # volume pop-up for the volume keys (swayosd/)
     # bar, launcher, notifications, terminal (all started in hypr/hyprland.lua)
     waybar rofi swaync kitty
     blueman bluez bluez-utils          # blueman-applet in the autostart (pairing agent, auto-connect)
@@ -275,6 +277,7 @@ if command -v gsettings >/dev/null; then
     gsettings set org.blueman.general plugin-list '["!StatusNotifierItem"]' 2>/dev/null \
         && info "blueman tray icon off"
 fi
+mkdir -p "$HOME/Pictures/Screenshots" && info "screenshot folder ~/Pictures/Screenshots ready"
 if command -v fc-cache >/dev/null; then
     fc-cache -f >/dev/null && info "font cache rebuilt"
 fi

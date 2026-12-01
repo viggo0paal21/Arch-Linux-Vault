@@ -21,7 +21,8 @@
     "memory",
     "group/volume",
     "bluetooth",
-    "network"
+    "network",
+    "custom/notification-center"
   ],
 
   "hyprland/workspaces": {
@@ -69,6 +70,11 @@
     "format-ethernet": "\udb80\ude00",
     "format-disconnected": "\udb81\uddaa",
     "on-click": "nm-wifi-gui"
+  },
+
+  "custom/notification-center": {
+    "format": "\uf0f3",
+    "on-click": "swaync-client -t"
   },
 
 

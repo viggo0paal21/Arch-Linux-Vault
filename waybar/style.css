@@ -80,7 +80,7 @@ window#waybar {
 }
 
 /* ITEMS PADDING */
-#bluetooth, #tray, #clock, #cpu, #memory, #pulseaudio, #network {
+#bluetooth, #tray, #clock, #cpu, #memory, #pulseaudio, #network, #custom-notification-center {
     
     margin-right: 10px;
 }
@@ -131,4 +131,9 @@ background-color: #313244;
   font-size: 22px;
   padding-left: 10px;
   
+}
+
+#custom-notification-center {
+  color: #ffffff;
+  font-size: 15px;
 }

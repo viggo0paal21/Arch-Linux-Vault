@@ -11,7 +11,7 @@
     alternate-urgent-background: var(lightbg);
     lightbg:                     rgba ( 000, 000, 000, 100 % );
     background-color:            transparent;
-    border-color:                var(foreground);
+    border-color:                #b0b0b0;
     normal-background:           transparent;
     selected-urgent-background:  var(red);
     alternate-active-background: var(lightbg);
