@@ -21,9 +21,9 @@ What it does:
 1. **Programs:** `pacman -Syu`, then everything my configs need with `pacman -S --needed`; anything pacman doesn't know comes from the AUR with yay (yay gets installed if missing). `lib32-mangohud` and `steam` need the [multilib] repo. TIDAL (`com.mastermindzh.tidal-hifi`) comes from Flathub.
 2. **Backup:** every file that is about to be replaced and differs is copied to `~/.config-backup-before-install-<date>` first.
 3. **Files:** every folder → `~/.config/<folder>`, `starship.toml` and `mimeapps.list` → `~/.config/`, `home/` → `~`.
-4. **Extras:** bluetooth at boot, Nautilus as file manager, gsettings: GTK theme `adw-gtk3-dark`, dark mode, cursor `breeze_cursors` 24, icon theme `rice`, blueman tray icon off (Waybar has its own bluetooth module), font cache; if Millennium is installed: Steam theme [transparent-steam](https://github.com/undyingwraith/transparent-steam) and plugin [Steam Linux Transparency](https://github.com/NJMRgit/STLT) downloaded.
+4. **Extras:** bluetooth at boot, your user into the group `gamemode` (so GameMode may change CPU settings), Nautilus as file manager, gsettings: GTK theme `adw-gtk3-dark`, dark mode, cursor `breeze_cursors` 24, icon theme `rice`, blueman tray icon off (Waybar has its own bluetooth module), font cache; if Millennium is installed: Steam theme [transparent-steam](https://github.com/undyingwraith/transparent-steam) and plugin [Steam Linux Transparency](https://github.com/NJMRgit/STLT) downloaded.
 
-**Not touched:** `~/.zshrc`, SDDM, anything in `/etc`.
+**Not touched:** `~/.zshrc`, SDDM, anything in `/etc` (only exception: the `gamemode` group entry).
 
 Options: `--yes` (no question at the start), `--no-packages` (only copy the files). Then log out and back in.
 
@@ -61,7 +61,7 @@ Notes:
 - MangoHud uses a `MangoHud.conf` **in a game's install folder** before `~/.config/MangoHud/MangoHud.conf`. Old GOverlay files there (e.g. `steamapps/common/Half-Life 2/MangoHud.conf` with `fps_limit=165`) override the 162 cap. Find them: `find ~/.local/share/Steam/steamapps/common -maxdepth 3 -name MangoHud.conf`
 - `hent.txt` (old fastfetch logo) is deliberately **not** in this public repo.
 - Direct scanout for native Wayland + Vulkan on NVIDIA (Proton with `PROTON_ENABLE_WAYLAND=1`, SuperTuxKart with Vulkan, Sober): without the quirk Hyprland also offers compressed buffer formats, the NVIDIA driver picks one (modifier `0x300000000e08014`) and the monitor plane can't read it. Hyprland's scanout hint in fullscreen only helps apps that rebuild their swapchain (vkcube does, games don't), so direct scanout silently fails (`directScanoutBlockedBy` stays empty). `skip_non_kms_dmabuf_formats` offers only formats the monitor can read from the start (`0x300000000606014`), so direct scanout works. Cost: apps no longer get compressed formats (a bit more memory bandwidth).
-- GameMode toggles per process: `gamemoded --request=<pid>` switches it on and, called again, off. `performance.lua` remembers the PIDs it already registered so a second game window doesn't switch it off. Check with `gamemoded -s`.
+- GameMode toggles per process: `gamemoded --request=<pid>` switches it on and, called again, off. `performance.lua` remembers the PIDs it already registered so a second game window doesn't switch it off. Check with `gamemoded -s`. GameMode only changes CPU settings (governor `performance`, P-cores, split lock) for users in the group `gamemode` (`sudo usermod -aG gamemode $(whoami)`, then log in again; `install.sh` does this). Without it pkexec refuses ("This incident has been reported") and the governor stays `powersave`. Harmless journal lines: `intel-rapl … energy_uj` (iGPU check, root only), `org.freedesktop.ScreenSaver` (nothing offers it without hypridle), `Skipping ioprio`.
 - `hyprland.lua` starts `~/.local/bin/wallpaper-restore` at login. That script belongs to the old rice (`legacy-ai/home/.local/bin/`), my version doesn't install it.
 
 ## Old AI rice (legacy)

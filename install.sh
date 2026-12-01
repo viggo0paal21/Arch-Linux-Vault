@@ -171,8 +171,8 @@ info "Home:    $HOME"
 [ "$DO_PACKAGES" -eq 1 ] && info "1. install programs (pacman --needed, AUR via yay)"
 info "2. back up files that get replaced to: $BACKUP"
 info "3. copy my config files from the vault (existing ones are replaced)"
-info "4. extras: bluetooth at boot, Nautilus as file manager, GTK theme adw-gtk3-dark, icons rice, blueman tray icon off, font cache, Steam theme + plugin for Millennium"
-info "not touched: ~/.zshrc, SDDM, /etc"
+info "4. extras: bluetooth at boot, your user into the group gamemode, Nautilus as file manager, GTK theme adw-gtk3-dark, icons rice, blueman tray icon off, font cache, Steam theme + plugin for Millennium"
+info "not touched: ~/.zshrc, SDDM, /etc (only exception: the gamemode group entry)"
 
 if [ "$ASSUME_YES" -eq 0 ]; then
     printf '\nContinue? [y/N] '
@@ -261,6 +261,11 @@ say "4. Extras"
 
 if command -v systemctl >/dev/null && systemctl list-unit-files bluetooth.service >/dev/null 2>&1; then
     sudo systemctl enable --now bluetooth.service && info "bluetooth starts at boot"
+fi
+# GameMode may only change CPU settings (governor, P-cores, split lock) for members of
+# the group gamemode, otherwise pkexec refuses ("This incident has been reported")
+if getent group gamemode >/dev/null && ! id -nG "$USER" | tr ' ' '\n' | grep -qx gamemode; then
+    sudo usermod -aG gamemode "$USER" && info "added $USER to the group gamemode (active after logging in again)"
 fi
 if command -v xdg-mime >/dev/null; then
     xdg-mime default org.gnome.Nautilus.desktop inode/directory && info "Nautilus is the default file manager"
