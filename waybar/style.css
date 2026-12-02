@@ -38,6 +38,12 @@ window#waybar {
   color: @white;
 }
 
+#workspaces button:hover,
+#workspaces button:active {
+  background: none;
+  box-shadow: none;
+  border-color: transparent;
+}
 
 #pulseaudio-slider {
     margin: 0 8px 0 0;
