@@ -8,7 +8,7 @@
 @define-color middle #5a5a5a;
 @define-color white #ffffff;
 @define-color black #000000;
-@define-color bg-transparent #000000cc;
+@define-color bg-transparent #00000099;
 
 .modules-left {
   padding-left: 5px;
@@ -19,7 +19,7 @@
 }
 
 window#waybar {
-  background-color: @bg-transparent;
+  background-color: @transparent;
   border-radius: 12.25;
 }
 
@@ -93,24 +93,29 @@ window#waybar {
 
 
 
-/*
 
 
---GROUP BOXES--
----------------
+
+/*--GROUP BOXES--
+---------------*/
 
 #cpu,
 #memory,
 #network,
 #pulseaudio,
 #clock,
-#tray {
-background-color: #313244;
-  border-radius: 10px;
+#tray,
+#custom-notification-center,
+#bluetooth,
+#workspaces,
+#window,
+#custom-logo {
+background-color: @bg-transparent;
+  border-radius: 15px;
   margin: 4px;
-  padding: 0 12px;
+  padding: 0 10px;
 }
-  */
+
 
 #clock {
   color: #ffffff;
@@ -134,7 +139,7 @@ background-color: #313244;
 
 #custom-logo {
   color: #ffffff;
-  font-size: 22px;
+  font-size: 20px;
   padding-left: 10px;
   
 }

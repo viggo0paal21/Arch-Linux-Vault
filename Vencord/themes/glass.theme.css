@@ -69,7 +69,7 @@ body {
     --bg-1: rgba(255, 255, 255, 0.12);   /* Knoepfe beim Klicken */
     --bg-2: rgba(255, 255, 255, 0.08);   /* Knoepfe */
     --bg-3: rgba(255, 255, 255, 0.04);   /* Nebenflaechen */
-    --bg-4: rgba(0, 0, 0, 0.8);          /* Panels: genau wie kitty */
+    --bg-4: rgba(0, 0, 0, 0.6);          /* Panels: genau wie kitty */
     --hover: rgba(255, 255, 255, 0.06);
     --active: rgba(255, 255, 255, 0.10);
     --active-2: rgba(255, 255, 255, 0.16);

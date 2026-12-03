@@ -51,8 +51,8 @@ hl.config({
         kb_layout = "de"
     },
     general = {
-        gaps_in = 5,
-        gaps_out = { top = 10, right = 10, bottom = 10, left = 10 },
+        gaps_in = 10,
+        gaps_out = { top = 5, right = 20, bottom = 20, left = 20 },
         border_size = 1,
         col = {
             active_border   = "rgba(b0b0b0ff)",
@@ -61,8 +61,8 @@ hl.config({
         --==== FLOATING WINDOW SNAPPING ====--
         snap = {
             enabled      = true,
-            window_gap   = 15,
-            monitor_gap  = 15,
+            window_gap   = 30,
+            monitor_gap  = 30,
             respect_gaps = true,
         },
     },

@@ -21,7 +21,7 @@
     urgent-background:           var(background);
     selected-normal-foreground:  var(lightbg);
     active-foreground:           var(blue);
-    background:                  rgba ( 000, 000, 000, 80 % );
+    background:                  rgba ( 000, 000, 000, 60 % );
     selected-active-background:  var(blue);
     active-background:           var(background);
     selected-normal-background:  var(lightfg);

@@ -1,6 +1,6 @@
 :root {
-    --window-bg-color: rgba(0, 0, 0, 0.8);
-    --view-bg-color: rgba(0, 0, 0, 0.8);
+    --window-bg-color: rgba(0, 0, 0, 0.6);
+    --view-bg-color: rgba(0, 0, 0, 0.6);
 
     --accent-bg-color: #ffffff;
     --accent-fg-color: #000000;
@@ -14,13 +14,13 @@
     --headerbar-bg-color: transparent;
     --headerbar-backdrop-color: transparent;
 
-    --popover-bg-color: rgba(0, 0, 0, 0.8);
-    --dialog-bg-color: rgba(0, 0, 0, 0.8);
+    --popover-bg-color: rgba(0, 0, 0, 0.6);
+    --dialog-bg-color: rgba(0, 0, 0, 0.6);
     --card-bg-color: rgba(255, 255, 255, 0.04);
 }
 
 switch:checked slider {
-    background-color: rgba(0, 0, 0, 0.8);
+    background-color: rgba(0, 0, 0, 0.6);
 }
 
 popover.menu > contents {
@@ -29,7 +29,7 @@ popover.menu > contents {
 }
 
 tooltip {
-    background-color: rgba(0, 0, 0, 0.8);
+    background-color: rgba(0, 0, 0, 0.6);
     border: 1px solid #b0b0b0;
     border-radius: 10px;
 }

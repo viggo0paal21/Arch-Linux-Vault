@@ -1,8 +1,8 @@
 :root {
-  --cc-bg: rgba(0, 0, 0, 0.8);
+  --cc-bg: rgba(0, 0, 0, 0.6);
   --noti-border-color: rgba(255, 255, 255, 0.15);
   --noti-bg: 0, 0, 0;
-  --noti-bg-alpha: 0.8;
+  --noti-bg-alpha: 0.6;
   --noti-bg-darker: rgb(38, 38, 38);
   --noti-bg-hover: rgba(255, 255, 255, 0.05);
   --noti-bg-focus: rgba(68, 68, 68, 0.6);
