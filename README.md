@@ -54,6 +54,7 @@ Options: `--yes` (no question at the start), `--no-packages` (only copy the file
 | `home/.local/bin/check-direct-scanout` | `~/.local/bin/` | Super + Home (bind in `performance.lua`) |
 | `home/.local/share/applications/zen.desktop` | `~/.local/share/applications/` | starts Zen through XWayland |
 | `home/.local/share/icons/default/index.theme` | `~/.local/share/icons/default/` | cursor theme "default" = `breeze_cursors`, for X11 apps that don't read `XCURSOR_THEME` (e.g. Steam) |
+| `home/.local/share/flatpak/overrides/global` | `~/.local/share/flatpak/overrides/` | Flatpak settings for all apps: GTK4 apps may read `~/.config/gtk-4.0` (so Flatpaks like Gear Lever or Euphonica get the same glass as Nautilus) and are told to be dark (`ADW_DEBUG_COLOR_SCHEME=prefer-dark`), MangoHud config readable + `MANGOHUD=1`, `GTK_THEME` / `ICON_THEME` unset |
 | `home/.local/share/icons/rice/` | `~/.local/share/icons/rice/` | icon theme: Adwaita, only the folders white and filled (`Inherits=Adwaita,hicolor`, app icons stay default) |
 
 Notes:

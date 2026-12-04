@@ -1,0 +1,9 @@
+[Context]
+filesystems=xdg-config/MangoHud:ro;xdg-config/gtk-4.0:ro;
+unset-environment=GTK_THEME;ICON_THEME;
+
+[Environment]
+GTK_THEME=
+ICON_THEME=
+ADW_DEBUG_COLOR_SCHEME=prefer-dark
+MANGOHUD=1

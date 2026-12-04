@@ -246,7 +246,7 @@ done
 put_file "$VAULT/starship.toml" "$HOME/.config/starship.toml"
 put_file "$VAULT/mimeapps.list" "$HOME/.config/mimeapps.list"
 
-# home/ -> ~ (script in ~/.local/bin, Zen starter in ~/.local/share/applications,
+# home/ -> ~ (script in ~/.local/bin, Zen starter in ~/.local/share/applications, Flatpak overrides,
 #            icon theme rice in ~/.local/share/icons)
 while IFS= read -r -d '' f; do
     put_file "$f" "$HOME/${f#"$VAULT"/home/}"
