@@ -90,7 +90,7 @@ element-icon {
 window {
     padding:          10;
     background-color: var(background);
-    border:           1;
+    border:           2;
     border-radius:    10;
     width:            30%;
 }

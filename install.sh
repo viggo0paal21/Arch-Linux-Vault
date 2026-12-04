@@ -48,7 +48,8 @@ PACKAGES=(
     awww                               # wallpaper daemon (awww-daemon in the autostart)
     # terminal
     fastfetch starship
-    # fonts (Waybar uses Noto Sans + JetBrains Mono Nerd Font for the icons)
+    # fonts (everything uses JetBrainsMono Nerd Font: the Propo variant in Waybar, rofi,
+    # GTK etc. so icons get their full width, the normal one in kitty; Noto as fallback)
     fontconfig noto-fonts ttf-jetbrains-mono-nerd
     # GTK and Qt look
     gtk3 gtk4
@@ -171,7 +172,7 @@ info "Home:    $HOME"
 [ "$DO_PACKAGES" -eq 1 ] && info "1. install programs (pacman --needed, AUR via yay)"
 info "2. back up files that get replaced to: $BACKUP"
 info "3. copy my config files from the vault (existing ones are replaced)"
-info "4. extras: bluetooth at boot, your user into the group gamemode, Nautilus as file manager, GTK theme adw-gtk3-dark, icons rice, blueman tray icon off, font cache, Steam theme + plugin for Millennium"
+info "4. extras: bluetooth at boot, your user into the group gamemode, Nautilus as file manager, GTK theme adw-gtk3-dark, icons rice, font JetBrainsMono Nerd Font, blueman tray icon off, font cache, Steam theme + plugin for Millennium"
 info "not touched: ~/.zshrc, SDDM, /etc (only exception: the gamemode group entry)"
 
 if [ "$ASSUME_YES" -eq 0 ]; then
@@ -278,7 +279,9 @@ if command -v gsettings >/dev/null; then
         && gsettings set org.gnome.desktop.interface cursor-theme 'breeze_cursors' 2>/dev/null \
         && gsettings set org.gnome.desktop.interface cursor-size 24 2>/dev/null \
         && gsettings set org.gnome.desktop.interface icon-theme 'rice' 2>/dev/null \
-        && info "GTK: theme adw-gtk3-dark, dark mode, cursor breeze_cursors 24, icons rice (white folders)"
+        && gsettings set org.gnome.desktop.interface font-name 'JetBrainsMono Nerd Font Propo 11' 2>/dev/null \
+        && gsettings set org.gnome.desktop.interface monospace-font-name 'JetBrainsMono Nerd Font 11' 2>/dev/null \
+        && info "GTK: theme adw-gtk3-dark, dark mode, cursor breeze_cursors 24, icons rice (white folders), font JetBrainsMono Nerd Font Propo 11"
     # no blueman icon in the tray (Waybar has its own bluetooth module); blueman-applet keeps running
     gsettings set org.blueman.general plugin-list '["!StatusNotifierItem"]' 2>/dev/null \
         && info "blueman tray icon off"
@@ -288,7 +291,7 @@ if command -v fc-cache >/dev/null; then
     fc-cache -f >/dev/null && info "font cache rebuilt"
 fi
 # Steam glass: theme transparent-steam + plugin Steam Linux Transparency (STLT) for Millennium,
-# my Quick CSS (0.8 black over the theme) was copied from millennium/ above
+# my Quick CSS (0.6 black over the theme) was copied from millennium/ above
 if [ -d /usr/lib/millennium ]; then   # Millennium is installed (millennium or millennium-git)
     st_theme="$HOME/.local/share/Steam/millennium/themes/transparent-steam"
     if [ -d "$st_theme/.git" ]; then

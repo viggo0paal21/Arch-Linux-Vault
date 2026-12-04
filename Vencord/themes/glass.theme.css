@@ -11,14 +11,14 @@
 
 body {
     /* Schrift wie im Rest vom Rice */
-    --font: 'Noto Sans';
+    --font: 'JetBrainsMono Nerd Font Propo';
     --code-font: 'JetBrains Mono Nerd Font';
     font-weight: 400;
 
     /* Abstand zwischen den Panels: 10 px wie die Hyprland-Gaps zwischen Fenstern */
     --gap: 10px;
     --divider-thickness: 4px;
-    --border-thickness: 1px;
+    --border-thickness: 2px;
 
     --animations: on;
     --list-item-transition: 0.2s ease;

@@ -1,5 +1,5 @@
 * {
-  font-family: "Noto Sans", "JetBrains Mono Nerd Font Propo";
+  font-family: "JetBrainsMono Nerd Font Propo";
   font-size: 13px;
   font-weight: 600;
 }
@@ -19,8 +19,8 @@
 }
 
 window#waybar {
-  background-color: @transparent;
-  border-radius: 12.25;
+  background-color: transparent;
+  border-radius: 10px;
 }
 
 #workspaces {
