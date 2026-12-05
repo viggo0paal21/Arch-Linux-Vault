@@ -48,9 +48,9 @@ PACKAGES=(
     awww                               # wallpaper daemon (awww-daemon in the autostart)
     # terminal
     fastfetch starship
-    # fonts (everything uses JetBrainsMono Nerd Font: the Propo variant in Waybar, rofi,
-    # GTK etc. so icons get their full width, the normal one in kitty; Noto as fallback)
-    fontconfig noto-fonts ttf-jetbrains-mono-nerd
+    # fonts: Inter for the interface (Waybar, rofi, GTK, Qt, hyprlock, Discord); JetBrainsMono
+    # Nerd Font Propo behind it for the icons, the normal JetBrainsMono Nerd Font in kitty; Noto as fallback
+    fontconfig noto-fonts inter-font ttf-jetbrains-mono-nerd
     # GTK and Qt look
     gtk3 gtk4
     adw-gtk-theme                      # GTK 3 theme adw-gtk3-dark (looks like libadwaita)
@@ -172,7 +172,7 @@ info "Home:    $HOME"
 [ "$DO_PACKAGES" -eq 1 ] && info "1. install programs (pacman --needed, AUR via yay)"
 info "2. back up files that get replaced to: $BACKUP"
 info "3. copy my config files from the vault (existing ones are replaced)"
-info "4. extras: bluetooth at boot, your user into the group gamemode, Nautilus as file manager, GTK theme adw-gtk3-dark, icons rice, font JetBrainsMono Nerd Font, blueman tray icon off, font cache, Steam theme + plugin for Millennium"
+info "4. extras: bluetooth at boot, your user into the group gamemode, Nautilus as file manager, GTK theme adw-gtk3-dark, icons rice, font Inter, blueman tray icon off, font cache, Steam theme + plugin for Millennium"
 info "not touched: ~/.zshrc, SDDM, /etc (only exception: the gamemode group entry)"
 
 if [ "$ASSUME_YES" -eq 0 ]; then
@@ -279,9 +279,9 @@ if command -v gsettings >/dev/null; then
         && gsettings set org.gnome.desktop.interface cursor-theme 'breeze_cursors' 2>/dev/null \
         && gsettings set org.gnome.desktop.interface cursor-size 24 2>/dev/null \
         && gsettings set org.gnome.desktop.interface icon-theme 'rice' 2>/dev/null \
-        && gsettings set org.gnome.desktop.interface font-name 'JetBrainsMono Nerd Font Propo 11' 2>/dev/null \
+        && gsettings set org.gnome.desktop.interface font-name 'Inter 11' 2>/dev/null \
         && gsettings set org.gnome.desktop.interface monospace-font-name 'JetBrainsMono Nerd Font 11' 2>/dev/null \
-        && info "GTK: theme adw-gtk3-dark, dark mode, cursor breeze_cursors 24, icons rice (white folders), font JetBrainsMono Nerd Font Propo 11"
+        && info "GTK: theme adw-gtk3-dark, dark mode, cursor breeze_cursors 24, icons rice (white folders), font Inter 11"
     # no blueman icon in the tray (Waybar has its own bluetooth module); blueman-applet keeps running
     gsettings set org.blueman.general plugin-list '["!StatusNotifierItem"]' 2>/dev/null \
         && info "blueman tray icon off"
