@@ -1,15 +1,27 @@
-format = "$os$directory"
+# Starship-Prompt: zwei Zeilen mit Rahmenlinien, ohne Pille
+palette = "rice"
+
+format = """
+[╭─ ](fg:linie)$os$directory
+[╰─ ](fg:linie)"""
+
+# alle Farben an einer Stelle
+[palettes.rice]
+linie = "#b0b0b0"   # Rahmenlinien (wie deine Fensterränder)
+icons = "#ffffff"   # Arch-Logo, Haus und Pfad
 
 [os]
 disabled = false
-style = "bold white"
-format = "  [$symbol ]($style)"
+format = "[$symbol ](fg:icons)"
 
 [os.symbols]
 Arch = "\uf303"
 
 [directory]
-style = "bold white"
-read_only_style = "bold white"
+style = "fg:icons"
+read_only = " \uf023"
+read_only_style = "fg:icons"
 home_symbol = "\uf015 ~"
-format = "[$path]($style)[$read_only]($read_only_style) "
+truncation_length = 3
+format = "[$path]($style)[$read_only]($read_only_style)"
+
