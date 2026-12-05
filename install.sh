@@ -79,7 +79,7 @@ PACKAGES=(
 # Vault folders that are NOT ~/.config folders
 SKIP_DIRS=(home legacy-ai)
 
-# My home folder. Some configs have it written in them (hyprlock pictures,
+# My home folder. Some configs have it written in them (hyprlock avatar,
 # fastfetch logo, GTK bookmarks). While copying it is changed to the home
 # folder of whoever runs this script, so the paths still point to the files.
 OLD_HOME="/home/viggo"
