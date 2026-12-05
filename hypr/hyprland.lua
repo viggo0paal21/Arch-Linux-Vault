@@ -218,8 +218,9 @@ hl.window_rule({ match = { float = false, workspace = "f[1]" }, rounding = 0, bo
 ]]
 
 
-hl.window_rule({ match = { float = false, workspace = "w[tv1]" }, border_size = 0 })
-hl.window_rule({ match = { float = false, workspace = "f[1]" }, border_size = 0 })
+-- Only 1 tiled window (or a maximized one): grey border like inactive windows instead of none
+hl.window_rule({ match = { float = false, workspace = "w[tv1]" }, border_color = "rgba(444444ff)" })
+hl.window_rule({ match = { float = false, workspace = "f[1]" }, border_color = "rgba(444444ff)" })
 --hl.window_rule({ match = { class = "fl64.exe" }, suppress_event = "fullscreen maximize" })
 
 
