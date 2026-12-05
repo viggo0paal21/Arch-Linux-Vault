@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# copies the wallpaper waypaper just set to a place the login screen can read
+cp -f -- "$1" /var/lib/sddm-wallpaper/current
