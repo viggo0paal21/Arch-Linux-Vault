@@ -7,11 +7,22 @@
     "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
 
     "logo": {
-        "type": "auto",
-        "source": "/home/viggo/.config/fastfetch/logo-gross.txt",
-        "height": 25,
-        "color": { "1": "white", "2": "white" },
-        "padding": { "top": 1, "left": 1, "right": 3 }
+        // Altes Text-Logo (zum Zurueckwechseln: // hier weg, dafuer die 4 kitty-Zeilen unten auskommentieren)
+        // "type": "auto",
+        // "source": "/home/viggo/.config/fastfetch/logo-gross.txt",
+        // "height": 25,
+        // "padding": { "top": 1, "left": 1, "right": 3 },
+
+        // Weisses Arch-Logo: 40x18 Zellen = 360x360 px bei 9x20-px-Zellen, oben 4 = vertikal mittig.
+        // Die .raw zeigt das PNG ueber kitty-Unicode-Platzhalter an -> bleibt beim Resizen am Text kleben.
+        // (Die .raw ist fest fuer 40x18 und left 1 gebaut; bei anderen Werten neu erzeugen.)
+        "type": "raw",
+        "source": "/home/viggo/.config/fastfetch/archlinux-logo-white.raw",
+        "width": 40,
+        "height": 18,
+        "padding": { "top": 4, "left": 1, "right": 3 },
+
+        "color": { "1": "white", "2": "white" }
     },
     "display": {
         "color": {
