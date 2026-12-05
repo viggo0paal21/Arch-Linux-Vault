@@ -1,0 +1,6 @@
+// Zed passend zum Rice: Glas-Theme "Rice", Inter fuer die Oberflaeche, JetBrains Mono fuer Code
+{
+  "theme": "Rice",
+  "ui_font_family": "Inter",
+  "buffer_font_family": "JetBrainsMono Nerd Font"
+}

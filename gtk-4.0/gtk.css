@@ -24,13 +24,13 @@ switch:checked slider {
 }
 
 popover.menu > contents {
-    border: 2px solid #b0b0b0;
+    border: 2px solid #444444;
     border-radius: 15px;
 }
 
 tooltip {
     background-color: rgba(0, 0, 0, 0.6);
-    border: 2px solid #b0b0b0;
+    border: 2px solid #444444;
     border-radius: 15px;
 }
 

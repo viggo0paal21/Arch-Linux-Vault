@@ -1,14 +1,14 @@
-# Starship-Prompt: zwei Zeilen mit Rahmenlinien, ohne Pille
+# Starship prompt: two lines with frame lines, no pill
 palette = "rice"
 
 format = """
-[╭─ ](fg:linie)$os$directory
-[╰─ ](fg:linie)"""
+[╭─ ](fg:line)$os$directory
+[╰─ ](fg:line)"""
 
-# alle Farben an einer Stelle
+# all colors in one place
 [palettes.rice]
-linie = "#b0b0b0"   # Rahmenlinien (wie deine Fensterränder)
-icons = "#ffffff"   # Arch-Logo, Haus und Pfad
+line  = "#b0b0b0"   # frame lines (like the window borders)
+icons = "#ffffff"   # Arch logo, home icon and path
 
 [os]
 disabled = false
@@ -24,4 +24,3 @@ read_only_style = "fg:icons"
 home_symbol = "\uf015 ~"
 truncation_length = 3
 format = "[$path]($style)[$read_only]($read_only_style)"
-

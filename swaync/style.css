@@ -1,6 +1,6 @@
 :root {
   --cc-bg: rgba(0, 0, 0, 0.6);
-  --noti-border-color: rgba(255, 255, 255, 0.15);
+  --noti-border-color: #444444;
   --noti-bg: 0, 0, 0;
   --noti-bg-alpha: 0.6;
   --noti-bg-darker: rgb(38, 38, 38);
@@ -30,7 +30,7 @@
 /* Fallback for older CSS themes */
 /* Fallback for older CSS themes */
 @define-color cc-bg rgba(46, 46, 46, 0.7);
-@define-color noti-border-color rgba(255, 255, 255, 0.15);
+@define-color noti-border-color #444444;
 @define-color noti-bg rgba(48, 48, 48, 0.8);
 @define-color noti-bg-opaque rgb(48, 48, 48);
 @define-color noti-bg-darker rgb(38, 38, 38);
