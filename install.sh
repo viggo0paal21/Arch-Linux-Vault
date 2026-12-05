@@ -9,7 +9,8 @@
 #
 #  1. installs the programs my configs need (pacman --needed, AUR via yay)
 #  2. backs up every file it is about to replace
-#  3. copies my config files to their place on the PC
+#  3. copies my config files to their place on the PC; paths with my home
+#     folder (/home/viggo/...) in them are changed to your home folder
 #  4. small extras (bluetooth at boot, Nautilus as file manager, GTK theme)
 #
 #  Not touched: ~/.zshrc, SDDM, anything in /etc.
@@ -78,6 +79,11 @@ PACKAGES=(
 # Vault folders that are NOT ~/.config folders
 SKIP_DIRS=(home legacy-ai)
 
+# My home folder. Some configs have it written in them (hyprlock pictures,
+# fastfetch logo, GTK bookmarks). While copying it is changed to the home
+# folder of whoever runs this script, so the paths still point to the files.
+OLD_HOME="/home/viggo"
+
 # ---- helpers -------------------------------------------------------------
 
 REPO_URL="${VAULT_REPO:-https://github.com/viggo0paal21/Arch-Linux-Vault.git}"
@@ -92,7 +98,7 @@ for arg in "$@"; do
     case "$arg" in
         --yes|-y)      ASSUME_YES=1 ;;
         --no-packages) DO_PACKAGES=0 ;;
-        -h|--help)     sed -n '2,27p' "$SCRIPT" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help)     sed -n '2,28p' "$SCRIPT" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *)             echo "unknown option: $arg (see --help)"; exit 1 ;;
     esac
 done
@@ -111,12 +117,32 @@ in_list() {            # in_list <word> <list...>
     return 1
 }
 
+# writes a copy of a vault file with $OLD_HOME changed to your home folder
+home_fixed() {         # home_fixed <source> <copy>
+    local src="$1" out="$2" esc=$'\e' b64 path new
+    cp "$src" "$out"
+    [ "$HOME" = "$OLD_HOME" ] && return 0
+    # text files: /home/viggo/... -> /home/<you>/... (-I skips pictures)
+    if grep -qIF "$OLD_HOME/" "$out"; then
+        sed -i "s|$OLD_HOME/|$HOME/|g" "$out"
+    fi
+    # kitty picture commands that load a file (t=f), like the fastfetch logo .raw:
+    # there the path is base64 after the ';', so decode it, change it, encode again
+    while IFS= read -r b64; do
+        path="$(printf '%s' "$b64" | base64 -d 2>/dev/null)" || continue
+        [[ "$path" == "$OLD_HOME"/* ]] || continue
+        new="$(printf '%s' "$HOME/${path#"$OLD_HOME"/}" | base64 -w0)"
+        sed -i "s|;$b64$esc|;$new$esc|g" "$out"
+    done < <(grep -aoE "${esc}_G[^;]*t=f[^;]*;[A-Za-z0-9+/=]+" "$out" | sed 's/.*;//' | sort -u)
+}
+
 # copies one file to its target; backs up the old one first if it differs
 COPIED=0
 BACKED_UP=0
 put_file() {           # put_file <source> <target>
     local src="$1" dst="$2"
-    if [ -e "$dst" ] && ! cmp -s "$src" "$dst"; then
+    home_fixed "$src" "$TMP_FILE"
+    if [ -e "$dst" ] && ! cmp -s "$TMP_FILE" "$dst"; then
         mkdir -p "$BACKUP/$(dirname "${dst#"$HOME"/}")"
         cp -a "$dst" "$BACKUP/${dst#"$HOME"/}"
         BACKED_UP=$((BACKED_UP + 1))
@@ -124,7 +150,7 @@ put_file() {           # put_file <source> <target>
     # scripts get 755 (executable), everything else 644 (normal file you can edit)
     local mode=644
     [ -x "$src" ] && mode=755
-    install -D -m "$mode" "$src" "$dst"
+    install -D -m "$mode" "$TMP_FILE" "$dst"
     COPIED=$((COPIED + 1))
 }
 
@@ -230,6 +256,11 @@ fi
 # ---- 2. + 3. files -------------------------------------------------------
 
 say "2./3. Copying files"
+[ "$HOME" != "$OLD_HOME" ] && info "your home folder is $HOME: paths with $OLD_HOME/ in my configs are changed to it"
+
+# put_file builds every file here first (with the home folder changed), then copies it
+TMP_FILE="$(mktemp)"
+trap 'rm -f "$TMP_FILE"' EXIT
 
 # config folders -> ~/.config/<folder>
 shopt -s dotglob nullglob
