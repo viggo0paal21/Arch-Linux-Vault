@@ -3,7 +3,7 @@
 #  install.sh - puts MY OWN rice from this vault onto an Arch Linux PC
 #
 #  My own setup, built and understood by me (state 06.12.2026):
-#  Hyprland (Lua) + Waybar + rofi + kitty + fastfetch + starship + Zed,
+#  Hyprland (Lua) + Waybar + rofi + kitty + fastfetch + starship + matugen,
 #  GTK 3 with adw-gtk3-dark + my gtk.css, GTK 4 / libadwaita with my gtk.css.
 #  The old AI-made rice is in legacy-ai/, installed by legacy-ai-help-version.sh.
 #
@@ -61,7 +61,6 @@ PACKAGES=(
     qt6ct qt6-wayland                  # QT_QPA_PLATFORMTHEME=qt6ct (hypr/system.lua)
     # apps
     nautilus
-    zed                                # code editor (command: zeditor), my glass theme "Rice" in zed/themes
     matugen                            # accent color from the wallpaper (config + templates in matugen/)
     imagemagick                        # magick: paints the fastfetch logo in the accent color (fastfetch/logo-color.sh)
     imv                                # image viewer (default for JPEG/PNG in mimeapps.list)

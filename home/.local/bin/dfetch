@@ -1,0 +1,10 @@
+#!/usr/bin/env zsh
+# dfetch - fastfetch alone in this window: no command line above, no prompt below.
+# Press any key and the normal prompt comes back.
+
+clear                       # empty the window (also removes the "dfetch" you typed)
+fastfetch
+printf '\033[?25l'          # hide the cursor
+read -sk1                   # wait for one key, don't show it
+printf '\033[?25h'          # cursor back on
+clear                       # empty again, then zsh draws a fresh prompt
