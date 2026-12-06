@@ -33,7 +33,7 @@
     alternate-active-foreground: var(blue);
 }
 element {
-    padding: 8px 12px ;
+    padding: 5px 12px ;
     cursor:  pointer;
     spacing: 10px ;
     border:  0;
@@ -84,7 +84,7 @@ element-text {
 }
 element-icon {
     background-color: transparent;
-    size:             35px;
+    size:             28px;
     cursor:           inherit;
     text-color:       inherit;
 }
@@ -93,7 +93,7 @@ window {
     background-color: var(background);
     border:           0;
     border-radius:    15;
-    width:            30%;
+    width:            420px;
 }
 mainbox {
     padding: 0;
@@ -111,8 +111,8 @@ listview {
     padding:      20px 0px 0px ;
     scrollbar:    true;
     border-color: var(separatorcolor);
-    spacing:      7.5px ;
-    lines:        10;
+    spacing:      3.5px ;
+    lines:        14;
     fixed-height: 0;
 }
 scrollbar {
