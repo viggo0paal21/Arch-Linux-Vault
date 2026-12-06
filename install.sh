@@ -13,8 +13,9 @@
 #  3. backs up every file it is about to replace, then copies my config files;
 #     my home folder (/home/viggo) in them becomes your home folder
 #  4. fits the rice to this PC: your monitors in hyprland.lua (outputs,
-#     resolution, refresh rate), the MangoHud FPS limit for your refresh rate,
-#     Waypaper -> matugen, the folder for the lock screen picture
+#     resolution, refresh rate, arrangement), the MangoHud FPS limit for your
+#     refresh rate, Waypaper -> matugen, the folder for the lock screen picture,
+#     the first accent color from the wallpaper on your screen
 #  5. small extras (bluetooth at boot, Nautilus as file manager, GTK theme)
 #
 #  Not touched: ~/.zshrc, the SDDM theme, anything in /etc.
@@ -69,13 +70,14 @@ PACKAGES=(
     qt6ct qt6-wayland                  # QT_QPA_PLATFORMTHEME=qt6ct (hypr/system.lua), my Qt look in qt6ct/
     # apps
     nautilus
+    code                               # Code - OSS, my editor
     matugen                            # accent color from the wallpaper (config + templates in matugen/)
     imagemagick                        # magick: paints the fastfetch logo in the accent color (fastfetch/logo-color.sh)
     python-gobject                     # riceoverview (overview of the rice, ~/.local/bin/riceoverview)
     imv                                # image viewer (default for JPEG/PNG in mimeapps.list)
     mpv                                # video player (default for MP4 in mimeapps.list)
     micro                              # terminal editor (default for empty files in mimeapps.list)
-    discord vencord-installer-bin      # Discord + Vencord for the glass themes in Vencord/themes
+    discord                            # Vencord for the glass themes in Vencord/themes: official installer, see the end
     zen-browser-bin                    # starts through XWayland, see home/.local/share/applications/zen.desktop
     arch-update                        # update icon in the tray (hypr/system.lua)
     vibrantlinux                       # per-app color saturation
@@ -247,8 +249,10 @@ old_rice_found() {
     return 0
 }
 
-# your monitors from the running Hyprland: "<output> <width>x<height> <refresh rate>"
-# per monitor, with the biggest resolution it can do and the highest rate at that resolution
+# your monitors from the running Hyprland, one line each:
+#   <output> <width>x<height> <refresh rate> <x>x<y> <scale>
+# biggest resolution it can do, highest rate at that resolution, and where it sits now
+# (so a left/right arrangement you already have stays)
 hypr_monitors() {
     [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] || return 0
     command -v hyprctl >/dev/null && command -v python3 >/dev/null || return 0
@@ -266,7 +270,8 @@ for m in json.loads(sys.argv[1]):
                 best = (w, h, r)
     if best is None:
         best = (m['width'], m['height'], m['refreshRate'])
-    print(m['name'], f'{best[0]}x{best[1]}', f'{best[2]:.2f}'.rstrip('0').rstrip('.'))
+    num = lambda v: f'{v:.2f}'.rstrip('0').rstrip('.')
+    print(m['name'], f'{best[0]}x{best[1]}', num(best[2]), f"{m.get('x', 0)}x{m.get('y', 0)}", num(m.get('scale') or 1))
 PY
 }
 
@@ -283,31 +288,34 @@ kernel_monitors() {
 # replaces the monitor line(s) in hyprland.lua with this PC's monitors; sets FIT_HZ
 FIT_HZ=""
 fit_monitors() {
-    local lua="$HOME/.config/hypr/hyprland.lua" mons=() lines=() line name res rate same=1 how
+    local lua="$HOME/.config/hypr/hyprland.lua" mons=() lines=() line name res rate pos scale same=1 how order=""
     [ -f "$lua" ] || return 0
     mapfile -t mons < <(hypr_monitors)
-    how="from Hyprland"
-    if [ "${#mons[@]}" -eq 0 ] && [ -n "$PREV_MONITORS" ]; then
-        # can't ask Hyprland now: take what an earlier run found (output, mode)
-        mapfile -t mons < <(printf '%s\n' "$PREV_MONITORS" | sed -nE 's/.*output *= *"([^"]+)".*mode *= *"([0-9]+x[0-9]+)@([0-9.]+)".*/\1 \2 \3/p')
-        how="from the last run of install.sh"
-    fi
-    if [ "${#mons[@]}" -eq 0 ]; then
-        mapfile -t mons < <(kernel_monitors)
-        how="from the kernel (no refresh rate: Hyprland picks the biggest resolution, then the highest rate)"
-    fi
-    for line in "${mons[@]}"; do
-        read -r name res rate <<< "$line"
-        [[ "$name" =~ ^[A-Za-z0-9._-]+$ ]] || continue
-        if [ -n "${rate:-}" ]; then
-            lines+=("hl.monitor({ output = \"$name\", mode = \"$res@$rate\", position = \"auto\", scale = \"auto\" })")
+    if [ "${#mons[@]}" -gt 0 ]; then
+        how="from Hyprland"
+        for line in "${mons[@]}"; do
+            read -r name res rate pos scale <<< "$line"
+            [[ "$name" =~ ^[A-Za-z0-9._-]+$ ]] || continue
+            lines+=("hl.monitor({ output = \"$name\", mode = \"$res@$rate\", position = \"${pos:-auto}\", scale = \"${scale:-auto}\" })")
             grep -qE "^hl\.monitor\(.*output *= *\"$name\".*mode *= *\"${res}[@\"]" "$lua" || same=0
             if [ -z "$FIT_HZ" ] || awk -v a="$rate" -v b="$FIT_HZ" 'BEGIN { exit !(a > b) }'; then FIT_HZ="$rate"; fi
-        else
+        done
+        # left to right, as Hyprland has them now
+        order="$(printf '%s\n' "${mons[@]}" | awk '{ split($4, p, "x"); print p[1], $1 }' | sort -n | awk '{ printf "%s%s", sep, $2; sep = ", " }')"
+    elif [ -n "$PREV_MONITORS" ]; then
+        # can't ask Hyprland now: keep the lines an earlier run wrote
+        how="from the last run of install.sh"
+        mapfile -t lines <<< "$PREV_MONITORS"
+        same=0
+        FIT_HZ="$(printf '%s\n' "$PREV_MONITORS" | sed -nE 's/.*mode *= *"[0-9]+x[0-9]+@([0-9.]+)".*/\1/p' | sort -g | tail -n1)"
+    else
+        how="from the kernel (no refresh rate: Hyprland picks the biggest resolution, then the highest rate)"
+        while IFS= read -r name; do
+            [[ "$name" =~ ^[A-Za-z0-9._-]+$ ]] || continue
             lines+=("hl.monitor({ output = \"$name\", mode = \"highres\", position = \"auto\", scale = \"auto\" })")
             grep -qE "^hl\.monitor\(.*output *= *\"$name\"" "$lua" || same=0
-        fi
-    done
+        done < <(kernel_monitors)
+    fi
     if [ "${#lines[@]}" -eq 0 ]; then
         warn "no monitor found: hyprland.lua keeps mine (DP-1, 2560x1440 at 170 Hz), other monitors get Hyprland's default"
         warn "  set yours by hand: hyprland.lua, section MONITOR (names: hyprctl monitors)"
@@ -325,6 +333,9 @@ $(printf '%s\n' "${lines[@]}")" awk '
     cat "$TMP_FILE" > "$lua"
     info "monitors $how:"
     for line in "${lines[@]}"; do info "  $line"; done
+    if [ -n "$order" ] && [ "${#lines[@]}" -gt 1 ]; then
+        info "  arrangement left to right: $order (wrong? swap the position values in hyprland.lua, section MONITOR)"
+    fi
 }
 
 # FPS limit for the highest refresh rate here (my 162 for 170 Hz, same rule)
@@ -371,6 +382,34 @@ fit_waypaper() {
     rm -f "$work"
 }
 
+# the first accent color right away: matugen with the wallpaper that is on the screen now
+# (awww knows it), or the one Waypaper set last; same as Waypaper's post_command does
+first_accent() {
+    local wp="" w
+    command -v matugen >/dev/null || { info "accent color: white until matugen is installed and you pick a wallpaper"; return 0; }
+    if command -v awww >/dev/null; then
+        wp="$(awww query 2>/dev/null | sed -n 's/.*image: //p' | head -n1)"
+    fi
+    if [ ! -f "$wp" ] && [ -f "$HOME/.config/waypaper/config.ini" ]; then
+        while IFS= read -r w; do
+            w="${w/#\~/$HOME}"
+            if [ -f "$w" ]; then wp="$w"; break; fi
+        done < <(awk '/^wallpaper[ \t]*=/ { sub(/^wallpaper[ \t]*=[ \t]*/, ""); print; f = 1; next }
+                       f && /^[ \t]/ { sub(/^[ \t]+/, ""); print; next }
+                       { f = 0 }' "$HOME/.config/waypaper/config.ini")
+    fi
+    if [ ! -f "$wp" ]; then
+        info "accent color: white until you pick a wallpaper in Waypaper"
+        return 0
+    fi
+    [ -w "$LOCK_PICTURE_DIR" ] && cp -f "$wp" "$LOCK_PICTURE_DIR/current"
+    if matugen image "$wp" --source-color-index 0 -q -t scheme-neutral >/dev/null 2>&1; then
+        info "accent color from your wallpaper $(basename "$wp"): matugen colored the rice (also the lock screen picture)"
+    else
+        warn "matugen could not color the rice: pick a wallpaper in Waypaper once"
+    fi
+}
+
 # ---- checks --------------------------------------------------------------
 
 if [ "$(id -u)" -eq 0 ]; then
@@ -415,7 +454,7 @@ info "Home:    $HOME"
 [ "$DO_PACKAGES" -eq 1 ] && info "1. install programs (pacman --needed, AUR via yay)"
 info "2. old AI rice (Quickshell & co.) still there: moved into the backup (asks first)"
 info "3. copy my config files (old versions go to $BACKUP)"
-info "4. fit to this PC: monitors in hyprland.lua, MangoHud FPS limit, Waypaper -> matugen, lock screen picture folder"
+info "4. fit to this PC: monitors in hyprland.lua, MangoHud FPS limit, Waypaper -> matugen, lock screen picture folder, first accent color"
 info "5. extras: bluetooth at boot, your user into the group gamemode, Nautilus as file manager, GTK theme adw-gtk3-dark, icons rice, font Inter, blueman tray icon off, font cache, Steam theme + plugin for Millennium"
 info "not touched: ~/.zshrc, the SDDM theme, /etc (only exception: the gamemode group entry)"
 
@@ -578,6 +617,8 @@ if [ -w "$LOCK_PICTURE_DIR" ] && [ ! -e "$LOCK_PICTURE_DIR/current" ]; then
         && info "lock screen picture for now: sddm/rice/background.jpg (until you pick a wallpaper in Waypaper)"
 fi
 
+first_accent
+
 # ---- 5. extras -----------------------------------------------------------
 
 say "5. Extras"
@@ -639,8 +680,10 @@ info "Log out and back in (or reboot) so Hyprland, Waybar and the environment va
 info "Accent color: put pictures into ~/Wallpapers and pick one in Waypaper; matugen then colors the whole rice."
 info "Overview of every keybind and feature: riceoverview"
 [ "$HOME" != "$OLD_HOME" ] && info "The lock screen shows my picture (~/.config/hypr/avatar.png): replace it with yours (same name)."
-info "Discord glass: run the Vencord installer once (app menu: Vencord Installer), then in Discord:"
-info "  Settings > Vencord > enable 'Enable window transparency', Themes > enable glass.theme.css"
+info "Discord glass: close Discord, then install Vencord with the official installer (newest version):"
+info "  curl -L -o ~/vencord-installer https://github.com/Vencord/Installer/releases/latest/download/VencordInstallerCli-linux && chmod +x ~/vencord-installer && ~/vencord-installer -install"
+info "  ('permission denied' at the end: sudo ~/vencord-installer -install; Discord updated itself and Vencord is gone: run it again)"
+info "  then in Discord: Settings > Vencord > enable 'Enable window transparency', Themes > enable glass.theme.css"
 info "Steam glass: Steam > Millennium > Themes: use 'Transparent', Plugins: enable 'Steam Linux Transparency'."
 info "  Main window still black: open Big Picture once and leave it again."
 info "TIDAL glass: Ctrl+= > General > System: enable 'Window transparency', Theming > Current theme: glass,"
