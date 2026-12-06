@@ -63,6 +63,7 @@ PACKAGES=(
     nautilus
     zed                                # code editor (command: zeditor), my glass theme "Rice" in zed/themes
     matugen                            # accent color from the wallpaper (config + templates in matugen/)
+    imagemagick                        # magick: paints the fastfetch logo in the accent color (fastfetch/logo-color.sh)
     imv                                # image viewer (default for JPEG/PNG in mimeapps.list)
     mpv                                # video player (default for MP4 in mimeapps.list)
     micro                              # terminal editor (default for empty files in mimeapps.list)

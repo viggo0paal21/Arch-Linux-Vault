@@ -41,3 +41,8 @@ post_hook = 'pkill swayosd-server; setsid -f swayosd-server >/dev/null 2>&1'
 input_path = '~/.config/matugen/templates/kitty.conf'
 output_path = '~/.config/kitty/colors.conf'
 post_hook = 'pkill -SIGUSR1 kitty'
+
+[templates.fastfetch]
+input_path = '~/.config/matugen/templates/fastfetch-logo.sh'
+output_path = '~/.config/fastfetch/logo-color.sh'
+post_hook = 'bash ~/.config/fastfetch/logo-color.sh'
