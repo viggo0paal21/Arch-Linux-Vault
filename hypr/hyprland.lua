@@ -223,6 +223,9 @@ hl.window_rule({ match = { float = false, workspace = "f[1]" }, rounding = 0, bo
 ]]
 
 
+-- Only 1 tiled window (or a maximized one): no border
+hl.window_rule({ match = { float = false, workspace = "w[tv1]" }, border_size = 0 })
+hl.window_rule({ match = { float = false, workspace = "f[1]" }, border_size = 0 })
 --hl.window_rule({ match = { class = "fl64.exe" }, suppress_event = "fullscreen maximize" })
 
 
