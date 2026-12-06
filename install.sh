@@ -8,26 +8,33 @@
 #  The old AI-made rice is in legacy-ai/, installed by legacy-ai-help-version.sh.
 #
 #  1. installs the programs my configs need (pacman --needed, AUR via yay)
-#  2. backs up every file it is about to replace
-#  3. copies my config files to their place on the PC; paths with my home
-#     folder (/home/viggo/...) in them are changed to your home folder
-#  4. small extras (bluetooth at boot, Nautilus as file manager, GTK theme)
+#  2. old AI rice still there (Quickshell & co.)? Moves it into the backup
+#     folder so it can't start anymore (asks first, nothing is deleted)
+#  3. backs up every file it is about to replace, then copies my config files;
+#     my home folder (/home/viggo) in them becomes your home folder
+#  4. fits the rice to this PC: your monitors in hyprland.lua (outputs,
+#     resolution, refresh rate), the MangoHud FPS limit for your refresh rate,
+#     Waypaper -> matugen, the folder for the lock screen picture
+#  5. small extras (bluetooth at boot, Nautilus as file manager, GTK theme)
 #
-#  Not touched: ~/.zshrc, SDDM, anything in /etc.
+#  Not touched: ~/.zshrc, the SDDM theme, anything in /etc.
 #
 #  Usage (as your normal user, NOT with sudo), just this one line:
 #      bash <(curl -fsSL https://raw.githubusercontent.com/viggo0paal21/Arch-Linux-Vault/main/install.sh)
 #  The script downloads the vault to ~/config-backup by itself (or updates it
 #  if it is already there) and then installs from there.
+#  Best started from a terminal inside Hyprland: then it reads your monitors
+#  exactly (resolution + refresh rate) from Hyprland itself.
 #
 #  Or from an existing copy of the vault:
 #      ~/config-backup/install.sh
 #
-#  Options:  --yes          no question at the start
+#  Options:  --yes          no questions (the old rice is moved without asking)
 #            --no-packages  only copy the files, install nothing
 # ==========================================================================
 
 set -euo pipefail
+shopt -s dotglob nullglob
 
 # ---- settings ------------------------------------------------------------
 
@@ -47,22 +54,24 @@ PACKAGES=(
     adw-bluetooth                      # Bluetooth window (libadwaita), click on the Waybar bluetooth module
     nm-wifi-gui                        # Wi-Fi GUI (libadwaita), click on the Waybar network module
     awww                               # wallpaper daemon (awww-daemon in the autostart)
+    waypaper                           # wallpaper picker; after every change it runs sddm-wallpaper + matugen
     # terminal
     fastfetch starship
     # fonts: Inter for the interface (Waybar, rofi, GTK, Qt, hyprlock, Discord); JetBrainsMono
     # Nerd Font Propo behind it for the icons, the normal JetBrainsMono Nerd Font in kitty; Noto as fallback
     fontconfig noto-fonts inter-font ttf-jetbrains-mono-nerd
     # GTK and Qt look
-    gtk3 gtk4
+    gtk3 gtk4 libadwaita
     adw-gtk-theme                      # GTK 3 theme adw-gtk3-dark (looks like libadwaita)
     adwaita-icon-theme                 # my icon theme "rice" takes everything except the folders from it
     breeze                             # mouse cursor breeze_cursors (hypr/system.lua)
     xsettingsd                         # theme for X11 apps (Zen runs on XWayland)
-    qt6ct qt6-wayland                  # QT_QPA_PLATFORMTHEME=qt6ct (hypr/system.lua)
+    qt6ct qt6-wayland                  # QT_QPA_PLATFORMTHEME=qt6ct (hypr/system.lua), my Qt look in qt6ct/
     # apps
     nautilus
     matugen                            # accent color from the wallpaper (config + templates in matugen/)
     imagemagick                        # magick: paints the fastfetch logo in the accent color (fastfetch/logo-color.sh)
+    python-gobject                     # riceoverview (overview of the rice, ~/.local/bin/riceoverview)
     imv                                # image viewer (default for JPEG/PNG in mimeapps.list)
     mpv                                # video player (default for MP4 in mimeapps.list)
     micro                              # terminal editor (default for empty files in mimeapps.list)
@@ -82,9 +91,33 @@ PACKAGES=(
 SKIP_DIRS=(home legacy-ai)
 
 # My home folder. Some configs have it written in them (hyprlock avatar,
-# fastfetch logo, GTK bookmarks). While copying it is changed to the home
-# folder of whoever runs this script, so the paths still point to the files.
+# fastfetch logo, Waybar/rofi/swayosd imports, qt6ct, GTK bookmarks). While
+# copying it is changed to the home folder of whoever runs this script.
 OLD_HOME="/home/viggo"
+
+# My monitor and the FPS limit that belongs to it. On another PC both are
+# changed to fit its monitors (step 4).
+MY_FPS_CAP=162                         # 170 Hz - 170² / 3600 = 162 (G-Sync stays active below the refresh rate)
+
+# What Waypaper runs after every wallpaper change (see README, notes). Written into its
+# config as it is: Waypaper itself fills in ~ and $wallpaper later.
+# shellcheck disable=SC2016,SC2088
+WAYPAPER_POST='~/.local/bin/sddm-wallpaper $wallpaper ; matugen image $wallpaper --source-color-index 0 -q -t scheme-neutral'
+LOCK_PICTURE_DIR=/var/lib/sddm-wallpaper
+
+# The old AI rice (Quickshell shell "oled-bw" and its helpers): on a PC that
+# still has it, these would keep it running or get in the way of this rice.
+OLD_RICE=(
+    ".config/quickshell" ".config/oled-bw" ".config/quickshell-old-design" ".config/quickshell (opencode box)"
+    ".local/state/quickshell"
+    ".config/hyprpanel" ".config/nwg-dock-hyprland"     # the old bar and dock
+    ".local/bin/kitty-shell"                             # old kitty shell wrapper
+    ".config/fontconfig/conf.d/60-qs-system-font.conf"   # old Quickshell font setting: every "sans-serif" app got Noto Sans
+    ".config/hypr/hyprland.conf"                         # old-style config next to hyprland.lua
+    ".config/waybar/config"                              # Waybar would read it instead of config.jsonc
+)
+OLD_SCRIPTS=(qs "qs-*" quickshell dock fastfetch-fit fastfetch-logo fastfetch-show fastfetch-revert-variants fastfetch-round-logo)
+OLD_FONTS_CONF="c042e3b9e4c142e3"      # sha256 (start) of the old rice's ~/.config/fontconfig/fonts.conf
 
 # ---- helpers -------------------------------------------------------------
 
@@ -100,7 +133,7 @@ for arg in "$@"; do
     case "$arg" in
         --yes|-y)      ASSUME_YES=1 ;;
         --no-packages) DO_PACKAGES=0 ;;
-        -h|--help)     sed -n '2,28p' "$SCRIPT" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help)     sed -n '2,33p' "$SCRIPT" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *)             echo "unknown option: $arg (see --help)"; exit 1 ;;
     esac
 done
@@ -119,15 +152,25 @@ in_list() {            # in_list <word> <list...>
     return 1
 }
 
+# your home folder, safe to use as the replacement text in sed (\ & # escaped)
+ME="$(id -un)"
+HOME_SED="$(printf '%s' "$HOME" | sed 's/[\\&#]/\\&/g')"
+OLD_HOME_RE="${OLD_HOME//./\\.}([^A-Za-z0-9._-]|$)"   # /home/viggo, but not /home/viggo2
+
+# changes /home/viggo to your home folder in a text file (binary files are left alone)
+fix_home_in() {        # fix_home_in <file>
+    [ "$HOME" = "$OLD_HOME" ] && return 0
+    grep -qIE "$OLD_HOME_RE" "$1" 2>/dev/null || return 0
+    sed -i -E "s#$OLD_HOME_RE#$HOME_SED\\1#g" "$1"
+}
+
 # writes a copy of a vault file with $OLD_HOME changed to your home folder
 home_fixed() {         # home_fixed <source> <copy>
     local src="$1" out="$2" esc=$'\e' b64 path new
     cp "$src" "$out"
     [ "$HOME" = "$OLD_HOME" ] && return 0
     # text files: /home/viggo/... -> /home/<you>/... (-I skips pictures)
-    if grep -qIF "$OLD_HOME/" "$out"; then
-        sed -i "s|$OLD_HOME/|$HOME/|g" "$out"
-    fi
+    fix_home_in "$out"
     # kitty picture commands that load a file (t=f), like the fastfetch logo .raw:
     # there the path is base64 after the ';', so decode it, change it, encode again
     while IFS= read -r b64; do
@@ -138,6 +181,14 @@ home_fixed() {         # home_fixed <source> <copy>
     done < <(grep -aoE "${esc}_G[^;]*t=f[^;]*;[A-Za-z0-9+/=]+" "$out" | sed 's/.*;//' | sort -u)
 }
 
+# keeps a copy of a file that is about to change in the backup folder
+back_up() {            # back_up <file in ~>
+    local rel="${1#"$HOME"/}"
+    mkdir -p "$BACKUP/$(dirname "$rel")"
+    cp -a "$1" "$BACKUP/$rel"
+    BACKED_UP=$((BACKED_UP + 1))
+}
+
 # copies one file to its target; backs up the old one first if it differs
 COPIED=0
 BACKED_UP=0
@@ -145,15 +196,179 @@ put_file() {           # put_file <source> <target>
     local src="$1" dst="$2"
     home_fixed "$src" "$TMP_FILE"
     if [ -e "$dst" ] && ! cmp -s "$TMP_FILE" "$dst"; then
-        mkdir -p "$BACKUP/$(dirname "${dst#"$HOME"/}")"
-        cp -a "$dst" "$BACKUP/${dst#"$HOME"/}"
-        BACKED_UP=$((BACKED_UP + 1))
+        back_up "$dst"
     fi
     # scripts get 755 (executable), everything else 644 (normal file you can edit)
     local mode=644
     [ -x "$src" ] && mode=755
     install -D -m "$mode" "$TMP_FILE" "$dst"
     COPIED=$((COPIED + 1))
+}
+
+# sets "key = value" in the [Settings] part of an ini file (Waypaper)
+set_ini_key() {        # set_ini_key <file> <key> <value>
+    if grep -qE "^$2[[:space:]]*=" "$1"; then
+        K="$2" V="$3" awk '
+            BEGIN { k = ENVIRON["K"]; v = ENVIRON["V"] }
+            $0 ~ "^" k "[[:space:]]*=" { if (!done) print k " = " v; done = 1; skip = 1; next }
+            skip && /^[ \t]/ { next }          # lines that continued the old value
+            { skip = 0; print }' "$1" > "$TMP_FILE"
+    else
+        K="$2" V="$3" awk '
+            BEGIN { k = ENVIRON["K"]; v = ENVIRON["V"] }
+            { print }
+            /^\[Settings\]/ { print k " = " v }' "$1" > "$TMP_FILE"
+    fi
+    cat "$TMP_FILE" > "$1"
+}
+
+# everything of the old AI rice that is on this PC, one path (relative to ~) per line
+old_rice_found() {
+    local rel name f
+    for rel in "${OLD_RICE[@]}"; do
+        [ -e "$HOME/$rel" ] && printf '%s\n' "$rel"
+    done
+    # its helper scripts (only scripts: a real program with the same name stays)
+    for name in "${OLD_SCRIPTS[@]}"; do
+        for f in "$HOME"/.local/bin/$name; do
+            [ -f "$f" ] && [ "$(head -c 2 "$f")" = '#!' ] && printf '%s\n' "${f#"$HOME"/}"
+        done
+    done
+    # D-Bus file of the old shell ("no notification daemon may start"): swaync would get no notifications
+    f="$HOME/.local/share/dbus-1/services/org.freedesktop.Notifications.service"
+    [ -f "$f" ] && ! grep -q swaync "$f" && printf '%s\n' "${f#"$HOME"/}"
+    # the old rice's font settings (only if it is exactly that file)
+    f="$HOME/.config/fontconfig/fonts.conf"
+    [ -f "$f" ] && [ "$(sha256sum "$f" | cut -c1-16)" = "$OLD_FONTS_CONF" ] && printf '%s\n' "${f#"$HOME"/}"
+    # autostart entries and user services that start the old shell or its dock/bar
+    for f in "$HOME"/.config/autostart/*.desktop "$HOME"/.config/systemd/user/*.service; do
+        [ -f "$f" ] && grep -qE 'quickshell|qs-start|qs-dock|nwg-dock|hyprpanel' "$f" && printf '%s\n' "${f#"$HOME"/}"
+    done
+    return 0
+}
+
+# your monitors from the running Hyprland: "<output> <width>x<height> <refresh rate>"
+# per monitor, with the biggest resolution it can do and the highest rate at that resolution
+hypr_monitors() {
+    [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] || return 0
+    command -v hyprctl >/dev/null && command -v python3 >/dev/null || return 0
+    local json
+    json="$(hyprctl monitors -j 2>/dev/null)" || return 0
+    python3 - "$json" <<'PY' || true
+import json, re, sys
+for m in json.loads(sys.argv[1]):
+    best = None
+    for mode in m.get('availableModes') or []:
+        x = re.match(r'(\d+)x(\d+)@([\d.]+)', mode)
+        if x:
+            w, h, r = int(x[1]), int(x[2]), float(x[3])
+            if best is None or (w * h, r) > (best[0] * best[1], best[2]):
+                best = (w, h, r)
+    if best is None:
+        best = (m['width'], m['height'], m['refreshRate'])
+    print(m['name'], f'{best[0]}x{best[1]}', f'{best[2]:.2f}'.rstrip('0').rstrip('.'))
+PY
+}
+
+# without a running Hyprland: the connected outputs from the kernel (no refresh rate there)
+kernel_monitors() {
+    local s n
+    for s in /sys/class/drm/card*-*/status; do
+        [ "$(cat "$s" 2>/dev/null)" = connected ] || continue
+        n="$(basename "$(dirname "$s")")"
+        printf '%s\n' "${n#card*-}"
+    done
+}
+
+# replaces the monitor line(s) in hyprland.lua with this PC's monitors; sets FIT_HZ
+FIT_HZ=""
+fit_monitors() {
+    local lua="$HOME/.config/hypr/hyprland.lua" mons=() lines=() line name res rate same=1 how
+    [ -f "$lua" ] || return 0
+    mapfile -t mons < <(hypr_monitors)
+    how="from Hyprland"
+    if [ "${#mons[@]}" -eq 0 ] && [ -n "$PREV_MONITORS" ]; then
+        # can't ask Hyprland now: take what an earlier run found (output, mode)
+        mapfile -t mons < <(printf '%s\n' "$PREV_MONITORS" | sed -nE 's/.*output *= *"([^"]+)".*mode *= *"([0-9]+x[0-9]+)@([0-9.]+)".*/\1 \2 \3/p')
+        how="from the last run of install.sh"
+    fi
+    if [ "${#mons[@]}" -eq 0 ]; then
+        mapfile -t mons < <(kernel_monitors)
+        how="from the kernel (no refresh rate: Hyprland picks the biggest resolution, then the highest rate)"
+    fi
+    for line in "${mons[@]}"; do
+        read -r name res rate <<< "$line"
+        [[ "$name" =~ ^[A-Za-z0-9._-]+$ ]] || continue
+        if [ -n "${rate:-}" ]; then
+            lines+=("hl.monitor({ output = \"$name\", mode = \"$res@$rate\", position = \"auto\", scale = \"auto\" })")
+            grep -qE "^hl\.monitor\(.*output *= *\"$name\".*mode *= *\"${res}[@\"]" "$lua" || same=0
+            if [ -z "$FIT_HZ" ] || awk -v a="$rate" -v b="$FIT_HZ" 'BEGIN { exit !(a > b) }'; then FIT_HZ="$rate"; fi
+        else
+            lines+=("hl.monitor({ output = \"$name\", mode = \"highres\", position = \"auto\", scale = \"auto\" })")
+            grep -qE "^hl\.monitor\(.*output *= *\"$name\"" "$lua" || same=0
+        fi
+    done
+    if [ "${#lines[@]}" -eq 0 ]; then
+        warn "no monitor found: hyprland.lua keeps mine (DP-1, 2560x1440 at 170 Hz), other monitors get Hyprland's default"
+        warn "  set yours by hand: hyprland.lua, section MONITOR (names: hyprctl monitors)"
+        return 0
+    fi
+    if [ "$same" -eq 1 ]; then
+        info "monitors: hyprland.lua already fits this PC"
+        return 0
+    fi
+    NEW="-- set by install.sh for this PC's monitors ($(date +%d.%m.%Y))
+$(printf '%s\n' "${lines[@]}")" awk '
+        /^hl\.monitor\(/ { if (!done) print ENVIRON["NEW"]; done = 1; next }
+        { print }
+        END { if (!done) print ENVIRON["NEW"] }' "$lua" > "$TMP_FILE"
+    cat "$TMP_FILE" > "$lua"
+    info "monitors $how:"
+    for line in "${lines[@]}"; do info "  $line"; done
+}
+
+# FPS limit for the highest refresh rate here (my 162 for 170 Hz, same rule)
+fit_fps_cap() {        # fit_fps_cap <refresh rate>
+    local hz="$1" cap f changed=0
+    awk -v r="$hz" 'BEGIN { exit !(r >= 30) }' || return 0
+    cap="$(awk -v r="$hz" 'BEGIN { printf "%d", r - r * r / 3600 + 0.5 }')"
+    if [ "$cap" = "$MY_FPS_CAP" ]; then
+        info "MangoHud FPS limit stays $cap (fits $hz Hz)"
+        return 0
+    fi
+    for f in "$HOME"/.config/MangoHud/*.conf; do
+        if grep -qE "^fps_limit=$MY_FPS_CAP([^0-9]|$)" "$f"; then
+            sed -i -E "s/^fps_limit=$MY_FPS_CAP([^0-9]|$)/fps_limit=$cap\\1/" "$f"
+            changed=1
+        fi
+    done
+    [ "$changed" -eq 1 ] && info "MangoHud FPS limit $MY_FPS_CAP -> $cap for $hz Hz (refresh rate - refresh rate² / 3600, keeps G-Sync active)"
+    return 0
+}
+
+# Waypaper: awww as backend, after every wallpaper change sddm-wallpaper + matugen
+fit_waypaper() {
+    local ini="$HOME/.config/waypaper/config.ini" work
+    if [ ! -f "$ini" ]; then
+        mkdir -p "$(dirname "$ini")"
+        printf '[Settings]\nlanguage = en\nfolder = ~/Wallpapers\nbackend = awww\nmonitors = All\nfill = fill\npost_command = %s\n' \
+            "$WAYPAPER_POST" > "$ini"
+        info "Waypaper: new config (wallpapers from ~/Wallpapers, after every change: sddm-wallpaper + matugen)"
+        return 0
+    fi
+    work="$(mktemp)"
+    cp "$ini" "$work"
+    set_ini_key "$work" backend awww
+    set_ini_key "$work" post_command "$WAYPAPER_POST"
+    fix_home_in "$work"
+    if cmp -s "$work" "$ini"; then
+        info "Waypaper: already set up"
+    else
+        back_up "$ini"
+        cat "$work" > "$ini"
+        info "Waypaper: backend awww, after every change sddm-wallpaper + matugen (old config.ini is in the backup)"
+    fi
+    rm -f "$work"
 }
 
 # ---- checks --------------------------------------------------------------
@@ -198,16 +413,21 @@ say "Arch-Linux-Vault: my own rice"
 info "Vault:   $VAULT"
 info "Home:    $HOME"
 [ "$DO_PACKAGES" -eq 1 ] && info "1. install programs (pacman --needed, AUR via yay)"
-info "2. back up files that get replaced to: $BACKUP"
-info "3. copy my config files from the vault (existing ones are replaced)"
-info "4. extras: bluetooth at boot, your user into the group gamemode, Nautilus as file manager, GTK theme adw-gtk3-dark, icons rice, font Inter, blueman tray icon off, font cache, Steam theme + plugin for Millennium"
-info "not touched: ~/.zshrc, SDDM, /etc (only exception: the gamemode group entry)"
+info "2. old AI rice (Quickshell & co.) still there: moved into the backup (asks first)"
+info "3. copy my config files (old versions go to $BACKUP)"
+info "4. fit to this PC: monitors in hyprland.lua, MangoHud FPS limit, Waypaper -> matugen, lock screen picture folder"
+info "5. extras: bluetooth at boot, your user into the group gamemode, Nautilus as file manager, GTK theme adw-gtk3-dark, icons rice, font Inter, blueman tray icon off, font cache, Steam theme + plugin for Millennium"
+info "not touched: ~/.zshrc, the SDDM theme, /etc (only exception: the gamemode group entry)"
 
 if [ "$ASSUME_YES" -eq 0 ]; then
     printf '\nContinue? [y/N] '
     read -r answer < "$TTY"
     case "$answer" in y|Y|yes|j|J|ja) ;; *) echo "Cancelled, nothing changed."; exit 0 ;; esac
 fi
+
+# put_file and the fitting steps build every file here first
+TMP_FILE="$(mktemp)"
+trap 'rm -f "$TMP_FILE"' EXIT
 
 # ---- 1. programs ---------------------------------------------------------
 
@@ -255,17 +475,48 @@ else
     say "1. Skipping programs (--no-packages)"
 fi
 
-# ---- 2. + 3. files -------------------------------------------------------
+# ---- 2. old rice ---------------------------------------------------------
 
-say "2./3. Copying files"
-[ "$HOME" != "$OLD_HOME" ] && info "your home folder is $HOME: paths with $OLD_HOME/ in my configs are changed to it"
+mapfile -t OLD_FOUND < <(old_rice_found | sort -u)
+if [ "${#OLD_FOUND[@]}" -eq 0 ]; then
+    say "2. No old rice found"
+else
+    say "2. Old AI rice found"
+    info "These belong to the old rice (Quickshell & co.); they would start it again or get in the way:"
+    for rel in "${OLD_FOUND[@]}"; do info "  ~/$rel"; done
+    info "They are moved to $BACKUP/old-rice (nothing is deleted)."
+    move_old=1
+    if [ "$ASSUME_YES" -eq 0 ]; then
+        printf '    Move them? [Y/n] '
+        read -r answer < "$TTY"
+        case "$answer" in n|N|no|nein) move_old=0 ;; esac
+    fi
+    if [ "$move_old" -eq 1 ]; then
+        for rel in "${OLD_FOUND[@]}"; do
+            case "$rel" in
+                .config/systemd/user/*) systemctl --user disable --now "$(basename "$rel")" >/dev/null 2>&1 || true ;;
+            esac
+            mkdir -p "$BACKUP/old-rice/$(dirname "$rel")"
+            mv "$HOME/$rel" "$BACKUP/old-rice/$rel"
+        done
+        info "${#OLD_FOUND[@]} old things moved; the old shell no longer starts after logging in again"
+    else
+        info "left as they are"
+    fi
+fi
 
-# put_file builds every file here first (with the home folder changed), then copies it
-TMP_FILE="$(mktemp)"
-trap 'rm -f "$TMP_FILE"' EXIT
+# ---- 3. files ------------------------------------------------------------
+
+say "3. Copying files"
+[ "$HOME" != "$OLD_HOME" ] && info "your home folder is $HOME: $OLD_HOME in my configs is changed to it"
+
+# monitor lines an earlier run of this script wrote (used when the monitors can't be read now)
+PREV_MONITORS=""
+if grep -qs '^-- set by install.sh for this PC' "$HOME/.config/hypr/hyprland.lua"; then
+    PREV_MONITORS="$(grep -E '^hl\.monitor\(' "$HOME/.config/hypr/hyprland.lua" || true)"
+fi
 
 # config folders -> ~/.config/<folder>
-shopt -s dotglob nullglob
 for dir in "$VAULT"/*/; do
     dir="${dir%/}"
     name="$(basename "$dir")"
@@ -280,26 +531,64 @@ done
 put_file "$VAULT/starship.toml" "$HOME/.config/starship.toml"
 put_file "$VAULT/mimeapps.list" "$HOME/.config/mimeapps.list"
 
-# home/ -> ~ (script in ~/.local/bin, Zen starter in ~/.local/share/applications, Flatpak overrides,
+# home/ -> ~ (scripts in ~/.local/bin, Zen starter in ~/.local/share/applications, Flatpak overrides,
 #            icon theme rice in ~/.local/share/icons)
 while IFS= read -r -d '' f; do
     put_file "$f" "$HOME/${f#"$VAULT"/home/}"
 done < <(find "$VAULT/home" -type f -print0)
 
+# older files that were already in these folders (e.g. variants, .bak files): their
+# /home/viggo paths point to a home folder that doesn't exist here, so fix them too
+FIXED=0
+if [ "$HOME" != "$OLD_HOME" ]; then
+    for dir in "$VAULT"/*/ "$VAULT/waypaper"; do
+        name="$(basename "${dir%/}")"
+        in_list "$name" "${SKIP_DIRS[@]}" && continue
+        [ -d "$HOME/.config/$name" ] || continue
+        while IFS= read -r -d '' f; do
+            if grep -qIE "$OLD_HOME_RE" "$f" 2>/dev/null; then
+                back_up "$f"
+                fix_home_in "$f"
+                FIXED=$((FIXED + 1))
+            fi
+        done < <(find "$HOME/.config/$name" -type f -size -1000k -print0)
+    done
+fi
+
 info "$COPIED files copied, $BACKED_UP old versions backed up"
-[ "$BACKED_UP" -gt 0 ] && info "backup: $BACKUP"
+[ "$FIXED" -gt 0 ] && info "$FIXED older files in these folders had $OLD_HOME in them: changed to $HOME"
 
-# ---- 4. extras -----------------------------------------------------------
+# ---- 4. fit to this PC ---------------------------------------------------
 
-say "4. Extras"
+say "4. Fitting the rice to this PC"
+fit_monitors
+if [ -n "$FIT_HZ" ]; then
+    fit_fps_cap "$FIT_HZ"
+else
+    info "MangoHud FPS limit stays $MY_FPS_CAP (refresh rate unknown: start install.sh again from a terminal in Hyprland to fit it)"
+fi
+fit_waypaper
+# the lock screen (and my SDDM theme) show the wallpaper from here; sddm-wallpaper copies it in
+if [ ! -d "$LOCK_PICTURE_DIR" ] || [ ! -w "$LOCK_PICTURE_DIR" ]; then
+    sudo install -d -o "$ME" -g "$(id -gn)" -m 755 "$LOCK_PICTURE_DIR" \
+        && info "folder $LOCK_PICTURE_DIR ready (the lock screen shows the wallpaper from there)"
+fi
+if [ -w "$LOCK_PICTURE_DIR" ] && [ ! -e "$LOCK_PICTURE_DIR/current" ]; then
+    cp "$VAULT/sddm/rice/background.jpg" "$LOCK_PICTURE_DIR/current" \
+        && info "lock screen picture for now: sddm/rice/background.jpg (until you pick a wallpaper in Waypaper)"
+fi
+
+# ---- 5. extras -----------------------------------------------------------
+
+say "5. Extras"
 
 if command -v systemctl >/dev/null && systemctl list-unit-files bluetooth.service >/dev/null 2>&1; then
     sudo systemctl enable --now bluetooth.service && info "bluetooth starts at boot"
 fi
 # GameMode may only change CPU settings (governor, P-cores, split lock) for members of
 # the group gamemode, otherwise pkexec refuses ("This incident has been reported")
-if getent group gamemode >/dev/null && ! id -nG "$USER" | tr ' ' '\n' | grep -qx gamemode; then
-    sudo usermod -aG gamemode "$USER" && info "added $USER to the group gamemode (active after logging in again)"
+if getent group gamemode >/dev/null && ! id -nG "$ME" | tr ' ' '\n' | grep -qx gamemode; then
+    sudo usermod -aG gamemode "$ME" && info "added $ME to the group gamemode (active after logging in again)"
 fi
 if command -v xdg-mime >/dev/null; then
     xdg-mime default org.gnome.Nautilus.desktop inode/directory && info "Nautilus is the default file manager"
@@ -319,7 +608,7 @@ if command -v gsettings >/dev/null; then
     gsettings set org.blueman.general plugin-list '["!StatusNotifierItem"]' 2>/dev/null \
         && info "blueman tray icon off"
 fi
-mkdir -p "$HOME/Pictures/Screenshots" && info "screenshot folder ~/Pictures/Screenshots ready"
+mkdir -p "$HOME/Pictures/Screenshots" "$HOME/Wallpapers" && info "folders ~/Pictures/Screenshots and ~/Wallpapers ready"
 if command -v fc-cache >/dev/null; then
     fc-cache -f >/dev/null && info "font cache rebuilt"
 fi
@@ -345,7 +634,11 @@ if [ -d /usr/lib/millennium ]; then   # Millennium is installed (millennium or m
 fi
 
 say "Done"
+[ "$BACKED_UP" -gt 0 ] || [ "${#OLD_FOUND[@]}" -gt 0 ] && info "backup of everything replaced or moved: $BACKUP"
 info "Log out and back in (or reboot) so Hyprland, Waybar and the environment variables load."
+info "Accent color: put pictures into ~/Wallpapers and pick one in Waypaper; matugen then colors the whole rice."
+info "Overview of every keybind and feature: riceoverview"
+[ "$HOME" != "$OLD_HOME" ] && info "The lock screen shows my picture (~/.config/hypr/avatar.png): replace it with yours (same name)."
 info "Discord glass: run the Vencord installer once (app menu: Vencord Installer), then in Discord:"
 info "  Settings > Vencord > enable 'Enable window transparency', Themes > enable glass.theme.css"
 info "Steam glass: Steam > Millennium > Themes: use 'Transparent', Plugins: enable 'Steam Linux Transparency'."

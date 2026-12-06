@@ -147,7 +147,7 @@ hl.animation({ leaf = "windows",     enabled = true, speed = 6 / tempo,    bezie
 hl.animation({ leaf = "windowsIn",   enabled = true, speed = 6 / tempo,    bezier = "winIn",  style = "slide" })
 hl.animation({ leaf = "windowsOut",  enabled = true, speed = 5 / tempo,    bezier = "winOut", style = "slide" })
 hl.animation({ leaf = "windowsMove", enabled = true, speed = 5 / tempo,    bezier = "wind",   style = "slide" })
-hl.animation({ leaf = "border",      enabled = true, speed = 1.75 / tempo,    bezier = "liner" })
+hl.animation({ leaf = "border",      enabled = true, speed = 2 / tempo,    bezier = "liner" })
 hl.animation({ leaf = "layers",      enabled = true, speed = 6 / tempo,    bezier = "wind",   style = "popin 90%" })
 hl.animation({ leaf = "layersIn",    enabled = true, speed = 6 / tempo,    bezier = "winIn",  style = "popin 90%" })
 hl.animation({ leaf = "layersOut",   enabled = true, speed = 5 / tempo,    bezier = "winOut", style = "popin 90%" })

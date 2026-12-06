@@ -1,0 +1,4450 @@
+#!/usr/bin/env python3
+# riceoverview - a read-only overview of this Hyprland rice
+#
+# Shows every keybind and feature of the rice in one searchable window, in the
+# rice's own glass look and in the accent color matugen took from the wallpaper.
+# It follows the configs live: change a file or the wallpaper and it updates.
+#
+# Read-only by design. Every file access goes through read_text(), list_dir()
+# and file_info() below, and those only open files for reading. On top of that,
+# the first thing it does is ask the Linux kernel (Landlock) to take away its
+# own right to change files or start programs, see write_lock(). So it can't
+# touch a config even by mistake.
+#
+#   riceoverview            open the window
+#   riceoverview --text     print all keybinds to the terminal
+#   riceoverview --check    print the health check
+#
+# Needs: python-gobject, gtk4, libadwaita (all already there with Nautilus + Waypaper)
+
+import configparser
+import ctypes
+import json
+import math
+import os
+import pwd
+import re
+import shlex
+import shutil
+import signal
+import sys
+import time
+import warnings
+from dataclasses import dataclass, field
+
+try:
+    import tomllib
+except ImportError:  # Python < 3.11
+    tomllib = None
+
+VERSION = '1.0'
+HOME = os.path.expanduser('~')
+CONFIG = os.environ.get('XDG_CONFIG_HOME') or os.path.join(HOME, '.config')
+MAX_READ = 2 * 1024 * 1024
+
+
+# ---------------------------------------------------------------- files (read-only)
+
+def cfg(*parts):
+    return os.path.join(CONFIG, *parts)
+
+
+def expand(path):
+    return os.path.expanduser(path.strip()) if path else ''
+
+
+def tilde(path):
+    if path == HOME or path.startswith(HOME + os.sep):
+        return '~' + path[len(HOME):]
+    return path
+
+
+def read_text(path):
+    """The file's text, or None. Opens read-only and never creates anything."""
+    if not path or not os.path.isfile(path):
+        return None
+    try:
+        with open(path, 'rb') as f:
+            data = f.read(MAX_READ)
+    except OSError:
+        return None
+    return data.decode('utf-8', errors='replace')
+
+
+def list_dir(path):
+    try:
+        return sorted(os.listdir(path))
+    except OSError:
+        return []
+
+
+def file_info(path):
+    try:
+        return os.stat(path)
+    except OSError:
+        return None
+
+
+def ago(ts):
+    s = max(0, time.time() - ts)
+    if s < 60:
+        return 'just now'
+    if s < 3600:
+        return f'{int(s // 60)} min ago'
+    if s < 86400:
+        return f'{int(s // 3600)} h ago'
+    if s < 86400 * 30:
+        return f'{int(s // 86400)} d ago'
+    return time.strftime('%d.%m.%Y', time.localtime(ts))
+
+
+def human_size(n):
+    for unit in ('B', 'KB', 'MB'):
+        if n < 1024 or unit == 'MB':
+            return f'{n:.0f} {unit}' if unit == 'B' else f'{n:.1f} {unit}'
+        n /= 1024
+    return str(n)
+
+
+# ---------------------------------------------------------------- write lock (kernel enforced)
+#
+# Landlock (Linux 5.13+) lets a program give up rights for good. write_lock()
+# tells the kernel: from now on this process may not create, change, rename or
+# delete any file, and may not start any program. Reading stays allowed.
+# Only the scratch places GTK and the graphics driver write to stay writable:
+# /dev (the GPU), /run/user/<id> (GTK's settings cache), /tmp, ~/.cache, ~/.nv.
+# Your configs are in none of them. The lock can't be lifted and ends with the process.
+
+LL_EXECUTE, LL_WRITE_FILE, LL_REMOVE_DIR, LL_REMOVE_FILE = 1 << 0, 1 << 1, 1 << 4, 1 << 5
+LL_MAKE_ANY = sum(1 << bit for bit in range(6, 13))   # char, dir, regular, socket, fifo, block, symlink
+LL_REFER, LL_TRUNCATE = 1 << 13, 1 << 14
+SYS_LL_CREATE, SYS_LL_ADD_RULE, SYS_LL_RESTRICT = 444, 445, 446
+PR_SET_NO_NEW_PRIVS = 38
+
+
+class LLPathBeneath(ctypes.Structure):
+    _pack_ = 1
+    _fields_ = [('allowed_access', ctypes.c_uint64), ('parent_fd', ctypes.c_int32)]
+
+
+def scratch_dirs():
+    run = os.environ.get('XDG_RUNTIME_DIR') or f'/run/user/{os.getuid()}'
+    cache = os.environ.get('XDG_CACHE_HOME') or os.path.join(HOME, '.cache')
+    return ['/dev/shm', run, '/tmp', '/var/tmp', cache, os.path.join(HOME, '.nv')]
+
+
+def write_lock(writable=()):
+    """Drop the right to write files and run programs. Returns the Landlock version, 0 if unsupported."""
+    try:
+        libc = ctypes.CDLL(None, use_errno=True)
+    except OSError:
+        return 0
+    libc.syscall.restype = ctypes.c_long
+    abi = libc.syscall(SYS_LL_CREATE, None, ctypes.c_size_t(0), ctypes.c_uint32(1))
+    if abi < 1:
+        return 0
+    write = LL_WRITE_FILE | LL_REMOVE_DIR | LL_REMOVE_FILE | LL_MAKE_ANY
+    if abi >= 2:
+        write |= LL_REFER
+    if abi >= 3:
+        write |= LL_TRUNCATE
+    handled = ctypes.c_uint64(write | LL_EXECUTE)
+    ruleset = libc.syscall(SYS_LL_CREATE, ctypes.byref(handled), ctypes.c_size_t(8), ctypes.c_uint32(0))
+    if ruleset < 0:
+        return 0
+    try:
+        rules = [('/dev', write & (LL_WRITE_FILE | LL_TRUNCATE))] + [(p, write) for p in writable]
+        for path, rights in rules:
+            try:
+                fd = os.open(path, os.O_PATH | os.O_CLOEXEC)
+            except OSError:
+                continue
+            try:
+                rule = LLPathBeneath(rights, fd)
+                libc.syscall(SYS_LL_ADD_RULE, ctypes.c_int(ruleset), ctypes.c_int(1), ctypes.byref(rule), ctypes.c_uint32(0))
+            finally:
+                os.close(fd)
+        if libc.prctl(ctypes.c_int(PR_SET_NO_NEW_PRIVS), ctypes.c_ulong(1), ctypes.c_ulong(0),
+                      ctypes.c_ulong(0), ctypes.c_ulong(0)) != 0:
+            return 0
+        if libc.syscall(SYS_LL_RESTRICT, ctypes.c_int(ruleset), ctypes.c_uint32(0)) != 0:
+            return 0
+    finally:
+        os.close(ruleset)
+    return int(abi)
+
+
+# Landlock covers file contents and names, not file metadata. A small seccomp
+# filter adds the rest: no chmod / chown / changing timestamps / extended
+# attributes, and no truncate by path. Those calls fail with "permission denied".
+# Numbers per CPU architecture (x86_64, aarch64); other architectures get only Landlock.
+NO_METADATA_CALLS = {
+    0xC000003E: (90, 91, 92, 93, 94, 132, 235, 260, 261, 268, 280, 452,      # x86_64: chmod ... fchmodat2
+                 188, 189, 190, 197, 198, 199, 463, 466, 76),                 # xattr, truncate
+    0xC00000B7: (52, 53, 54, 55, 88, 452, 5, 6, 7, 14, 15, 16, 463, 466, 45),  # aarch64
+}
+AUDIT_ARCH = {'x86_64': 0xC000003E, 'aarch64': 0xC00000B7}
+
+
+class SockFilter(ctypes.Structure):
+    _fields_ = [('code', ctypes.c_uint16), ('jt', ctypes.c_uint8), ('jf', ctypes.c_uint8), ('k', ctypes.c_uint32)]
+
+
+class SockFprog(ctypes.Structure):
+    _fields_ = [('len', ctypes.c_ushort), ('filter', ctypes.POINTER(SockFilter))]
+
+
+def metadata_lock():
+    """seccomp filter: permission, owner, time and xattr changes fail with EPERM. True when it's on."""
+    arch = AUDIT_ARCH.get(os.uname().machine)
+    calls = NO_METADATA_CALLS.get(arch)
+    if not calls:
+        return False
+    load, jeq, ret = 0x20, 0x15, 0x06
+    allow, deny = 0x7FFF0000, 0x00050000 | 1      # SECCOMP_RET_ALLOW, SECCOMP_RET_ERRNO | EPERM
+    n = len(calls)
+    prog = [(load, 0, 0, 4), (jeq, 1, 0, arch), (ret, 0, 0, allow), (load, 0, 0, 0)]
+    prog += [(jeq, n - i, 0, nr) for i, nr in enumerate(calls)]
+    prog += [(ret, 0, 0, allow), (ret, 0, 0, deny)]
+    filters = (SockFilter * len(prog))(*[SockFilter(*ins) for ins in prog])
+    fprog = SockFprog(len(prog), filters)
+    try:
+        libc = ctypes.CDLL(None, use_errno=True)
+        libc.prctl(ctypes.c_int(PR_SET_NO_NEW_PRIVS), ctypes.c_ulong(1), ctypes.c_ulong(0), ctypes.c_ulong(0), ctypes.c_ulong(0))
+        return libc.prctl(ctypes.c_int(22), ctypes.c_ulong(2), ctypes.byref(fprog), ctypes.c_ulong(0), ctypes.c_ulong(0)) == 0
+    except (OSError, AttributeError):
+        return False
+
+
+LOCK = 0
+
+
+# ---------------------------------------------------------------- colors
+
+HEX6 = re.compile(r'#([0-9a-fA-F]{6})(?![0-9a-fA-F])')
+
+
+def rgb_of(hexstr):
+    h = hexstr.lstrip('#')
+    return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+
+
+def rgba(hexstr, alpha):
+    r, g, b = rgb_of(hexstr)
+    return f'rgba({r}, {g}, {b}, {alpha:g})'
+
+
+def mix(a, b, t):
+    ra, ga, ba = rgb_of(a)
+    rb, gb, bb = rgb_of(b)
+    return '#%02x%02x%02x' % (round(ra + (rb - ra) * t), round(ga + (gb - ga) * t), round(ba + (bb - ba) * t))
+
+
+def luminance(hexstr):
+    def lin(c):
+        c /= 255
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    r, g, b = rgb_of(hexstr)
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+
+
+def hypr_color(value):
+    """'rgba(c0c7d5ff)' / 'rgb(...)' / '0xffc0c7d5' / 'rgba(1, 2, 3, 0.5)' -> ('#rrggbb', alpha)."""
+    if not isinstance(value, str):
+        return None
+    v = value.strip()
+    m = re.fullmatch(r'rgba?\(\s*([0-9a-fA-F]{6})([0-9a-fA-F]{2})?\s*\)', v)
+    if m:
+        return '#' + m.group(1).lower(), int(m.group(2) or 'ff', 16) / 255
+    m = re.fullmatch(r'0x([0-9a-fA-F]{2})([0-9a-fA-F]{6})', v)
+    if m:
+        return '#' + m.group(2).lower(), int(m.group(1), 16) / 255
+    m = re.fullmatch(r'rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)', v)
+    if m:
+        r, g, b = (min(255, int(x)) for x in m.group(1, 2, 3))
+        return '#%02x%02x%02x' % (r, g, b), float(m.group(4) or 1)
+    m = HEX6.fullmatch(v)
+    if m:
+        return '#' + m.group(1).lower(), 1.0
+    return None
+
+
+# ---------------------------------------------------------------- Lua (subset) reader
+#
+# Hyprland's config is Lua. This is a small Lua reader that understands what a
+# config uses: locals, strings, numbers, tables, '..', arithmetic, numeric for
+# loops, if/else with known conditions, require(), pcall(), and the hl.* API.
+# It never runs your functions' side effects on the system; it only records
+# what the config asks Hyprland to do.
+
+LUA_KEYWORDS = {
+    'and', 'break', 'do', 'else', 'elseif', 'end', 'false', 'for', 'function', 'goto', 'if',
+    'in', 'local', 'nil', 'not', 'or', 'repeat', 'return', 'then', 'true', 'until', 'while',
+}
+LUA_OPS = ('...', '..', '==', '~=', '<=', '>=', '//', '::', '<<', '>>')
+NAME_RE = re.compile(r'[A-Za-z_][A-Za-z0-9_]*')
+NUM_RE = re.compile(r'0[xX][0-9a-fA-F]+|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?')
+LONG_RE = re.compile(r'\[(=*)\[')
+ESCAPES = {'n': '\n', 't': '\t', 'r': '\r', 'a': '\a', 'b': '\b', 'f': '\f', 'v': '\v',
+           '\\': '\\', '"': '"', "'": "'", '\n': '\n'}
+BINARY = {
+    'or': (1, 1), 'and': (2, 2),
+    '<': (3, 3), '>': (3, 3), '<=': (3, 3), '>=': (3, 3), '~=': (3, 3), '==': (3, 3),
+    '|': (4, 4), '~': (5, 5), '&': (6, 6), '<<': (7, 7), '>>': (7, 7),
+    '..': (9, 8), '+': (10, 10), '-': (10, 10),
+    '*': (11, 11), '/': (11, 11), '//': (11, 11), '%': (11, 11), '^': (14, 13),
+}
+UNARY_PRIO = 12
+
+
+class LuaSyntaxError(Exception):
+    def __init__(self, msg, line):
+        super().__init__(msg)
+        self.line = line
+
+
+class LuaModuleMissing(Exception):
+    pass
+
+
+@dataclass
+class Tok:
+    kind: str   # name kw str num op eof
+    val: object
+    line: int
+
+
+def lua_tokenize(src, first_line=1):
+    """Tokens plus comments: {line: (text, comment_is_alone_on_its_line)}."""
+    toks, comments = [], {}
+    i, n, line = 0, len(src), first_line
+    last_line = 0
+    while i < n:
+        c = src[i]
+        if c == '\n':
+            line += 1
+            i += 1
+            continue
+        if c in ' \t\r\f\v':
+            i += 1
+            continue
+        if src.startswith('--', i):
+            alone = last_line != line
+            m = LONG_RE.match(src, i + 2)
+            if m:
+                close = ']' + m.group(1) + ']'
+                end = src.find(close, m.end())
+                end = n if end < 0 else end
+                line += src.count('\n', i, end)
+                i = end + len(close)
+                continue
+            end = src.find('\n', i)
+            end = n if end < 0 else end
+            comments[line] = (src[i + 2:end].strip(), alone)
+            i = end
+            continue
+        if c.isalpha() or c == '_':
+            m = NAME_RE.match(src, i)
+            w = m.group()
+            toks.append(Tok('kw' if w in LUA_KEYWORDS else 'name', w, line))
+            i = m.end()
+            last_line = line
+            continue
+        if c.isdigit() or (c == '.' and i + 1 < n and src[i + 1].isdigit()):
+            m = NUM_RE.match(src, i)
+            text = m.group()
+            if text[:2] in ('0x', '0X'):
+                val = int(text, 16)
+            elif any(ch in text for ch in '.eE'):
+                val = float(text)
+            else:
+                val = int(text)
+            toks.append(Tok('num', val, line))
+            i = m.end()
+            last_line = line
+            continue
+        if c in '"\'':
+            j, out = i + 1, []
+            while True:
+                if j >= n or src[j] == '\n':
+                    raise LuaSyntaxError('unfinished string', line)
+                ch = src[j]
+                if ch == c:
+                    break
+                if ch == '\\' and j + 1 < n:
+                    e = src[j + 1]
+                    if e in ESCAPES:
+                        out.append(ESCAPES[e])
+                        if e == '\n':
+                            line += 1
+                        j += 2
+                        continue
+                    if e.isdigit():
+                        m = re.match(r'\d{1,3}', src[j + 1:])
+                        out.append(chr(int(m.group())))
+                        j += 1 + len(m.group())
+                        continue
+                    if e == 'x':
+                        out.append(chr(int(src[j + 2:j + 4], 16)))
+                        j += 4
+                        continue
+                    if e == 'u':
+                        end = src.find('}', j)
+                        out.append(chr(int(src[j + 3:end], 16)))
+                        j = end + 1
+                        continue
+                    if e == 'z':
+                        j += 2
+                        while j < n and src[j] in ' \t\r\n':
+                            line += src[j] == '\n'
+                            j += 1
+                        continue
+                    out.append(e)
+                    j += 2
+                    continue
+                out.append(ch)
+                j += 1
+            toks.append(Tok('str', ''.join(out), line))
+            i = j + 1
+            last_line = line
+            continue
+        if c == '[':
+            m = LONG_RE.match(src, i)
+            if m:
+                close = ']' + m.group(1) + ']'
+                start = m.end()
+                end = src.find(close, start)
+                if end < 0:
+                    raise LuaSyntaxError('unfinished long string', line)
+                text = src[start:end]
+                if text.startswith('\r\n'):
+                    text = text[2:]
+                elif text.startswith('\n'):
+                    text = text[1:]
+                toks.append(Tok('str', text, line))
+                line += src.count('\n', i, end)
+                i = end + len(close)
+                last_line = line
+                continue
+        for op in LUA_OPS:
+            if src.startswith(op, i):
+                toks.append(Tok('op', op, line))
+                i += len(op)
+                break
+        else:
+            toks.append(Tok('op', c, line))
+            i += 1
+        last_line = line
+    toks.append(Tok('eof', None, line))
+    return toks, comments
+
+
+class Opaque:
+    """A value the reader can't know without running Hyprland (e.g. w.address)."""
+    __slots__ = ('text', 'joined')
+
+    def __init__(self, text, joined=False):
+        self.text = text
+        self.joined = joined
+
+    def __repr__(self):
+        return self.text
+
+
+class NS:
+    """A name from the Hyprland API or the Lua standard library, e.g. hl.dsp.window."""
+    __slots__ = ('path',)
+
+    def __init__(self, path):
+        self.path = path
+
+    def __repr__(self):
+        return self.path
+
+
+class LuaTable:
+    def __init__(self, line):
+        self.arr, self.hash, self.lines, self.line = [], {}, {}, line
+
+    def set(self, key, value, line):
+        if isinstance(key, float) and key.is_integer():
+            key = int(key)
+        if key == len(self.arr) + 1 and not isinstance(key, bool):
+            self.arr.append(value)
+        else:
+            self.hash[key] = value
+        self.lines[key] = line
+
+    def get(self, key, default=None):
+        if isinstance(key, int) and not isinstance(key, bool) and 1 <= key <= len(self.arr):
+            return self.arr[key - 1]
+        return self.hash.get(key, default)
+
+    def __repr__(self):
+        return show(self)
+
+
+class LuaFunction:
+    def __init__(self, name, params, start, end, line, interp, scopes):
+        self.name, self.params, self.start, self.end = name, params, start, end
+        self.line, self.interp, self.scopes = line, interp, scopes
+
+    def __repr__(self):
+        return f'{self.name}()'
+
+
+class Dispatch:
+    """hl.dsp.window.move({ direction = "left" }) -> Dispatch('window.move', [table])."""
+
+    def __init__(self, path, args):
+        self.path, self.args = path, args
+
+    def arg(self, key, default=None):
+        t = self.args[0] if self.args else None
+        return t.get(key, default) if isinstance(t, LuaTable) else default
+
+    def __repr__(self):
+        return f'hl.dsp.{self.path}({", ".join(show(a) for a in self.args)})'
+
+
+class Multi(list):
+    pass
+
+
+def first(v):
+    if isinstance(v, Multi):
+        return v[0] if v else None
+    return v
+
+
+def is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def fmt_num(v):
+    if isinstance(v, float):
+        if v.is_integer() and abs(v) < 1e15:
+            return str(int(v))
+        return f'{v:.3f}'.rstrip('0').rstrip('.')
+    return str(v)
+
+
+def lua_str(v):
+    if isinstance(v, float) and v.is_integer() and abs(v) < 1e15:
+        return f'{int(v)}.0'
+    return str(v)
+
+
+def piece(v):
+    if isinstance(v, str):
+        return v
+    if is_num(v):
+        return lua_str(v)
+    if isinstance(v, Opaque):
+        return v.text if v.joined else f'<{v.text}>'
+    return f'<{show(v)}>'
+
+
+def show(v):
+    """Lua-ish text for any value, for display."""
+    if v is None:
+        return 'nil'
+    if isinstance(v, bool):
+        return 'true' if v else 'false'
+    if is_num(v):
+        return fmt_num(v)
+    if isinstance(v, str):
+        return v
+    if isinstance(v, LuaTable):
+        parts = [show(x) for x in v.arr]
+        parts += [f'{k} = {show(x) if not isinstance(x, str) else chr(34) + x + chr(34)}' for k, x in v.hash.items()]
+        return '{ ' + ', '.join(parts) + ' }' if parts else '{}'
+    return repr(v)
+
+
+def lua_truth(v):
+    """True / False, or None when it can't be known."""
+    if isinstance(v, (Opaque, Multi)):
+        return None
+    return v is not None and v is not False
+
+
+def clean_comment(text):
+    return re.sub(r'^[=\-\s#*]+|[=\-\s#*]+$', '', text or '').strip()
+
+
+class LuaInterp:
+    def __init__(self, model, path, src, globals_=None, first_line=1, scopes=None, disabled=False):
+        self.model, self.path, self.file = model, path, os.path.basename(path)
+        self.src_lines = src.split('\n')
+        self.toks, self.comments = lua_tokenize(src, first_line)
+        self.pos = 0
+        self.globals = globals_ if globals_ is not None else {}
+        self.scopes = scopes if scopes is not None else [{}]
+        self.autostart = 0
+        self.disabled = disabled
+        self.loop = None
+        self.returned = None
+        self.depth = 0
+
+    # ---- tokens
+    def peek(self, k=0):
+        return self.toks[min(self.pos + k, len(self.toks) - 1)]
+
+    def check(self, val):
+        t = self.toks[self.pos]
+        return t.kind in ('op', 'kw') and t.val == val
+
+    def accept(self, val):
+        if self.check(val):
+            self.pos += 1
+            return True
+        return False
+
+    def expect(self, val):
+        if not self.accept(val):
+            t = self.peek()
+            raise LuaSyntaxError(f"expected '{val}' near '{t.val}'", t.line)
+
+    def name(self):
+        t = self.toks[self.pos]
+        if t.kind != 'name':
+            raise LuaSyntaxError(f"expected a name near '{t.val}'", t.line)
+        self.pos += 1
+        return t.val
+
+    # ---- comments next to code
+    def trailing(self, line):
+        c = self.comments.get(line)
+        return c[0] if c and not c[1] else ''
+
+    def above(self, line):
+        """The comment that heads the block of lines `line` sits in (no blank line in between)."""
+        ln, top = line - 1, None
+        while ln >= 1 and ln - 1 < len(self.src_lines) and self.src_lines[ln - 1].strip():
+            c = self.comments.get(ln)
+            if c and c[1]:
+                top = ln
+            elif top is not None:
+                break
+            ln -= 1
+        while top is not None and top < line:
+            c = self.comments.get(top)
+            if not (c and c[1]):
+                break
+            text = clean_comment(c[0])
+            if text and not re.match(r'^(hl\.|local\s|require)', text) and not text.isupper():
+                return text
+            top += 1
+        return ''
+
+    def nearest_heading(self, line, reach=12):
+        """The closest comment line above `line` that says something, within `reach` lines."""
+        for ln in range(line - 1, max(0, line - reach), -1):
+            c = self.comments.get(ln)
+            if c and c[1]:
+                text = clean_comment(c[0])
+                if len(re.findall(r'[A-Za-z]', text)) >= 3 and not text.startswith('hl.') and not text.isupper():
+                    return text
+        return ''
+
+    # ---- run
+    def run(self):
+        try:
+            self.block(len(self.toks) - 1)
+        except LuaSyntaxError as e:
+            self.model.errors.append((self.path, e.line, str(e)))
+        except RecursionError:
+            self.model.errors.append((self.path, self.peek().line, 'too deeply nested'))
+        if not self.disabled:
+            self.read_commented_binds()
+        return self.returned
+
+    def read_commented_binds(self):
+        for line, (text, alone) in sorted(self.comments.items()):
+            if alone and text.startswith('hl.bind('):
+                try:
+                    sub = LuaInterp(self.model, self.path, text, self.globals, line,
+                                    [dict(self.scopes[0])], disabled=True)
+                    sub.comments, sub.src_lines = self.comments, self.src_lines
+                    sub.block(len(sub.toks) - 1)
+                except (LuaSyntaxError, RecursionError, LuaModuleMissing):
+                    pass
+
+    def block(self, end):
+        while self.pos < end and self.returned is None and self.toks[self.pos].kind != 'eof':
+            self.statement()
+
+    def match_end(self, pos, depth=1, branches=False):
+        while True:
+            t = self.toks[pos]
+            if t.kind == 'eof':
+                raise LuaSyntaxError("missing 'end'", t.line)
+            if t.kind == 'kw':
+                if t.val in ('function', 'if', 'do', 'repeat'):
+                    depth += 1
+                elif t.val in ('end', 'until'):
+                    depth -= 1
+                    if depth == 0:
+                        return pos
+                elif branches and depth == 1 and t.val in ('elseif', 'else'):
+                    return pos
+            pos += 1
+
+    def statement(self):
+        t = self.toks[self.pos]
+        if t.kind == 'op' and t.val == ';':
+            self.pos += 1
+            return
+        if t.kind == 'op' and t.val == '::':
+            self.pos += 1
+            self.name()
+            self.expect('::')
+            return
+        if t.kind == 'kw':
+            self.pos += 1
+            v = t.val
+            if v == 'local':
+                if self.accept('function'):
+                    name = self.name()
+                    self.scopes[-1][name] = None
+                    self.scopes[-1][name] = self.funcbody(name, t.line)
+                    return
+                names = [self.local_name()]
+                while self.accept(','):
+                    names.append(self.local_name())
+                vals = self.explist() if self.accept('=') else []
+                for i, nm in enumerate(names):
+                    self.scopes[-1][nm] = vals[i] if i < len(vals) else None
+                return
+            if v == 'function':
+                parts = [self.name()]
+                while self.accept('.'):
+                    parts.append(self.name())
+                if self.accept(':'):
+                    parts.append(self.name())
+                fn = self.funcbody('.'.join(parts), t.line)
+                if len(parts) == 1:
+                    self.assign(parts[0], fn)
+                return
+            if v == 'for':
+                self.for_stat(t.line)
+                return
+            if v == 'if':
+                self.if_stat()
+                return
+            if v == 'while':
+                end = self.match_end(self.pos, 0)
+                self.pos = end + 1
+                return
+            if v == 'do':
+                end = self.match_end(self.pos)
+                self.scopes.append({})
+                self.block(end)
+                self.scopes.pop()
+                self.pos = end + 1
+                return
+            if v == 'repeat':
+                end = self.match_end(self.pos)
+                self.pos = end + 1
+                self.expr()
+                return
+            if v == 'return':
+                vals = []
+                if not (self.check('end') or self.check(';') or self.peek().kind == 'eof'
+                        or self.check('else') or self.check('elseif') or self.check('until')):
+                    vals = self.explist()
+                self.accept(';')
+                self.returned = vals
+                return
+            if v == 'break':
+                return
+            if v == 'goto':
+                self.name()
+                return
+            raise LuaSyntaxError(f"unexpected '{v}'", t.line)
+        self.expr_statement()
+
+    def local_name(self):
+        name = self.name()
+        if self.accept('<'):
+            self.name()
+            self.expect('>')
+        return name
+
+    def funcbody(self, name, line):
+        self.expect('(')
+        params = []
+        if not self.check(')'):
+            while True:
+                if self.accept('...'):
+                    params.append('...')
+                    break
+                params.append(self.name())
+                if not self.accept(','):
+                    break
+        self.expect(')')
+        start = self.pos
+        end = self.match_end(start)
+        self.pos = end + 1
+        return LuaFunction(name, params, start, end, line, self, list(self.scopes))
+
+    def for_stat(self, line):
+        var = self.name()
+        if self.accept('='):
+            a = first(self.expr())
+            self.expect(',')
+            b = first(self.expr())
+            step = first(self.expr()) if self.accept(',') else 1
+            self.expect('do')
+            body = self.pos
+            end = self.match_end(body)
+            if is_num(a) and is_num(b) and is_num(step) and step != 0 and abs((b - a) / step) <= 256:
+                i = a
+                while (step > 0 and i <= b) or (step < 0 and i >= b):
+                    self.scopes.append({var: i})
+                    saved, self.loop = self.loop, (var, i, line)
+                    self.pos = body
+                    self.block(end)
+                    self.loop = saved
+                    self.scopes.pop()
+                    if self.returned is not None:
+                        break
+                    i += step
+            self.pos = end + 1
+            return
+        while self.accept(','):
+            self.name()
+        self.expect('in')
+        end = self.match_end(self.pos, 0)
+        self.pos = end + 1
+
+    def if_stat(self):
+        done = False
+        while True:
+            cond = first(self.expr())
+            self.expect('then')
+            stop = self.match_end(self.pos, branches=True)
+            truth = lua_truth(cond)
+            if not done and truth:
+                self.scopes.append({})
+                self.block(stop)
+                self.scopes.pop()
+            if truth is None or truth:
+                done = True
+            self.pos = stop
+            kw = self.toks[self.pos].val
+            self.pos += 1
+            if kw == 'elseif':
+                continue
+            if kw == 'else':
+                stop = self.match_end(self.pos)
+                if not done:
+                    self.scopes.append({})
+                    self.block(stop)
+                    self.scopes.pop()
+                self.pos = stop + 1
+            return
+
+    def expr_statement(self):
+        target, _ = self.suffixed(True)
+        if self.check('=') or self.check(','):
+            targets = [target]
+            while self.accept(','):
+                targets.append(self.suffixed(True)[0])
+            self.expect('=')
+            vals = self.explist()
+            for i, tg in enumerate(targets):
+                if tg and tg[0] == 'name':
+                    self.assign(tg[1], vals[i] if i < len(vals) else None)
+
+    def assign(self, name, value):
+        for scope in reversed(self.scopes):
+            if name in scope:
+                scope[name] = value
+                return
+        self.globals[name] = value
+
+    def lookup(self, name):
+        for scope in reversed(self.scopes):
+            if name in scope:
+                return scope[name]
+        if name in self.globals:
+            return self.globals[name]
+        if name in ('hl', 'os', 'math', 'string', 'table', 'package', 'require', 'pcall',
+                    'tostring', 'tonumber', 'print', 'ipairs', 'pairs', 'type', 'io'):
+            return NS(name)
+        return Opaque(name)
+
+    # ---- expressions
+    def explist(self):
+        vals = [self.expr()]
+        while self.accept(','):
+            vals.append(self.expr())
+        out = [first(v) for v in vals[:-1]]
+        last = vals[-1]
+        out.extend(last if isinstance(last, Multi) else [last])
+        return out
+
+    def expr(self, limit=0):
+        t = self.toks[self.pos]
+        if (t.kind == 'kw' and t.val == 'not') or (t.kind == 'op' and t.val in ('-', '#', '~')):
+            self.pos += 1
+            v = self.unop(t.val, first(self.expr(UNARY_PRIO)))
+        else:
+            v = self.simple()
+        while True:
+            t = self.toks[self.pos]
+            op = t.val if t.kind in ('op', 'kw') else None
+            if op not in BINARY or BINARY[op][0] <= limit:
+                return v
+            self.pos += 1
+            rhs = self.expr(BINARY[op][1])
+            v = self.binop(op, first(v), first(rhs))
+
+    def simple(self):
+        t = self.toks[self.pos]
+        if t.kind in ('num', 'str'):
+            self.pos += 1
+            return t.val
+        if t.kind == 'kw':
+            if t.val in ('nil', 'true', 'false'):
+                self.pos += 1
+                return {'nil': None, 'true': True, 'false': False}[t.val]
+            if t.val == 'function':
+                self.pos += 1
+                return self.funcbody('function', t.line)
+        if self.accept('...'):
+            return Opaque('...')
+        if self.check('{'):
+            return self.table()
+        return self.suffixed(False)[1]
+
+    def table(self):
+        tbl = LuaTable(self.peek().line)
+        self.expect('{')
+        while not self.check('}'):
+            t = self.toks[self.pos]
+            if self.accept('['):
+                k = first(self.expr())
+                self.expect(']')
+                self.expect('=')
+                tbl.set(k, first(self.expr()), t.line)
+            elif t.kind == 'name' and self.peek(1).kind == 'op' and self.peek(1).val == '=':
+                self.pos += 2
+                tbl.set(t.val, first(self.expr()), t.line)
+            else:
+                tbl.set(len(tbl.arr) + 1, first(self.expr()), t.line)
+            if not (self.accept(',') or self.accept(';')):
+                break
+        self.expect('}')
+        return tbl
+
+    def suffixed(self, want_target):
+        t = self.toks[self.pos]
+        if t.kind == 'name':
+            self.pos += 1
+            value, target = self.lookup(t.val), ('name', t.val)
+        elif self.accept('('):
+            value, target = first(self.expr()), None
+            self.expect(')')
+        else:
+            raise LuaSyntaxError(f"unexpected '{t.val}'", t.line)
+        while True:
+            t = self.toks[self.pos]
+            if self.accept('.'):
+                value, target = self.index(first(value), self.name()), ('field',)
+            elif self.accept('['):
+                key = first(self.expr())
+                self.expect(']')
+                value, target = self.index(first(value), key), ('field',)
+            elif self.accept(':'):
+                meth = self.name()
+                self.callargs()
+                value, target = Opaque(f'{show(first(value))}:{meth}(...)'), None
+            elif self.check('(') or self.check('{') or t.kind == 'str':
+                args = self.callargs()
+                value, target = self.call(first(value), args, t.line), None
+            else:
+                return target, value
+
+    def callargs(self):
+        t = self.toks[self.pos]
+        if t.kind == 'str':
+            self.pos += 1
+            return [t.val]
+        if self.check('{'):
+            return [self.table()]
+        self.expect('(')
+        if self.accept(')'):
+            return []
+        args = self.explist()
+        self.expect(')')
+        return args
+
+    def index(self, obj, key):
+        if isinstance(obj, LuaTable):
+            return obj.get(key)
+        if isinstance(obj, NS) and isinstance(key, str):
+            return NS(f'{obj.path}.{key}')
+        if isinstance(key, str) and NAME_RE.fullmatch(key):
+            return Opaque(f'{show(obj)}.{key}')
+        return Opaque(f'{show(obj)}[{show(key)}]')
+
+    def unop(self, op, v):
+        if op == 'not':
+            truth = lua_truth(v)
+            return Opaque(f'not {show(v)}') if truth is None else not truth
+        if op == '-' and is_num(v):
+            return -v
+        if op == '#' and isinstance(v, str):
+            return len(v)
+        if op == '#' and isinstance(v, LuaTable):
+            return len(v.arr)
+        return Opaque(f'{op}{show(v)}')
+
+    def binop(self, op, a, b):
+        if op == '..':
+            if (isinstance(a, str) or is_num(a)) and (isinstance(b, str) or is_num(b)):
+                return lua_str(a) + lua_str(b)
+            return Opaque(piece(a) + piece(b), joined=True)
+        if op in ('and', 'or'):
+            ta = lua_truth(a)
+            if ta is None:
+                return Opaque(f'{show(a)} {op} {show(b)}')
+            if op == 'and':
+                return b if ta else a
+            return a if ta else b
+        if is_num(a) and is_num(b):
+            try:
+                if op == '+':
+                    return a + b
+                if op == '-':
+                    return a - b
+                if op == '*':
+                    return a * b
+                if op == '/':
+                    return a / b
+                if op == '%':
+                    return a % b if isinstance(a, int) and isinstance(b, int) else a - math.floor(a / b) * b
+                if op == '//':
+                    return a // b
+                if op == '^':
+                    return float(a) ** b
+                if op in ('<', '>', '<=', '>=', '==', '~='):
+                    return {'<': a < b, '>': a > b, '<=': a <= b, '>=': a >= b, '==': a == b, '~=': a != b}[op]
+            except (ZeroDivisionError, OverflowError):
+                pass
+        if op in ('==', '~=') and not isinstance(a, (Opaque, LuaTable)) and not isinstance(b, (Opaque, LuaTable)):
+            return (a == b) if op == '==' else (a != b)
+        return Opaque(f'{show(a)} {op} {show(b)}')
+
+    # ---- calls
+    def call(self, fn, args, line):
+        if isinstance(fn, NS):
+            return self.call_api(fn.path, args, line)
+        if isinstance(fn, LuaFunction):
+            return self.call_function(fn, args)
+        return Opaque(f'{show(fn)}(...)')
+
+    def call_function(self, fn, args, autostart=False):
+        if fn.interp is not self or self.depth > 8:
+            return Opaque(f'{fn.name}(...)')
+        saved = (self.pos, self.scopes, self.returned, self.autostart)
+        self.depth += 1
+        self.scopes = fn.scopes + [{p: (args[i] if i < len(args) else None)
+                                    for i, p in enumerate(fn.params) if p != '...'}]
+        self.pos, self.returned = fn.start, None
+        if autostart:
+            self.autostart += 1
+        try:
+            self.block(fn.end)
+            result = self.returned
+        finally:
+            self.pos, self.scopes, self.returned, self.autostart = saved
+            self.depth -= 1
+        if not result:
+            return None
+        return result[0] if len(result) == 1 else Multi(result)
+
+    def call_api(self, path, args, line):
+        a = list(args) + [None] * 3
+        m = self.model
+        if path == 'require':
+            return m.require(a[0], self, strict=False)
+        if path == 'pcall':
+            f = a[0]
+            try:
+                if isinstance(f, NS) and f.path == 'require':
+                    r = m.require(a[1], self, strict=True)
+                else:
+                    r = self.call(f, args[1:], line)
+            except LuaModuleMissing as e:
+                return Multi([False, str(e)])
+            return Multi([True] + (list(r) if isinstance(r, Multi) else [r]))
+        if path == 'os.getenv':
+            return '~' if a[0] == 'HOME' else Opaque(f'os.getenv("{a[0]}")')
+        if path in ('math.floor', 'math.ceil', 'math.abs') and is_num(a[0]):
+            return {'math.floor': math.floor, 'math.ceil': math.ceil, 'math.abs': abs}[path](a[0])
+        if path in ('math.max', 'math.min') and args and all(is_num(x) for x in args):
+            return max(args) if path == 'math.max' else min(args)
+        if path == 'tostring':
+            return show(a[0])
+        if path.startswith('hl.dsp.'):
+            return Dispatch(path[7:], list(args))
+        if path == 'hl.bind':
+            m.add_bind(self, a[0], a[1], a[2], line)
+            return None
+        if path == 'hl.config' and isinstance(a[0], LuaTable):
+            m.add_config(self, a[0], line)
+            return None
+        if path == 'hl.exec_cmd':
+            m.add_exec(self, a[0], line)
+            return None
+        if path in ('hl.window_rule', 'hl.layer_rule', 'hl.workspace_rule') and isinstance(a[0], LuaTable):
+            m.rules.append(Rule(path[3:].replace('_rule', ''), a[0], self.path, line, self.above(line)))
+            return None
+        if path == 'hl.animation' and isinstance(a[0], LuaTable):
+            m.animations.append((a[0], self.path, line))
+            return None
+        if path == 'hl.curve':
+            m.curves.append((a[0], a[1], self.path, line))
+            return None
+        if path == 'hl.env':
+            note = self.trailing(line) or self.above(line)
+            m.env.append(EnvVar(show(a[0]), show(a[1]), self.path, line, note, self.disabled))
+            return None
+        if path == 'hl.monitor' and isinstance(a[0], LuaTable):
+            m.monitors.append((a[0], self.path, line))
+            return None
+        if path == 'hl.on':
+            fn = a[1]
+            handler = Handler(show(a[0]), self.path, line, self.above(line), [])
+            m.handlers.append(handler)
+            if isinstance(fn, LuaFunction):
+                if a[0] == 'hyprland.start':
+                    self.call_function(fn, [], autostart=True)
+                else:
+                    handler.commands = self.scan_exec(fn)
+            return None
+        return Opaque(f'{path}(...)')
+
+    def scan_exec(self, fn):
+        """Commands passed to hl.exec_cmd inside a function, without running the function."""
+        found = []
+        for i in range(fn.start, fn.end - 3):
+            t = self.toks[i:i + 4]
+            if [x.val for x in t] == ['hl', '.', 'exec_cmd', '(']:
+                saved = self.pos
+                self.pos = i + 4
+                self.scopes.append({p: Opaque(p) for p in fn.params})
+                try:
+                    found.append(piece(first(self.expr())))
+                except LuaSyntaxError:
+                    pass
+                finally:
+                    self.scopes.pop()
+                    self.pos = saved
+        return found
+
+
+# ---------------------------------------------------------------- Hyprland model
+
+@dataclass
+class Bind:
+    keys: str
+    mods: tuple
+    key: str
+    action: object
+    opts: dict
+    path: str
+    line: int
+    note: str = ''
+    context: str = ''
+    disabled: bool = False
+    loop: tuple = None
+
+
+@dataclass
+class Setting:
+    key: str
+    value: object
+    path: str
+    line: int
+    note: str = ''
+
+
+@dataclass
+class Rule:
+    kind: str       # window / layer / workspace
+    table: LuaTable
+    path: str
+    line: int
+    context: str = ''
+
+
+@dataclass
+class EnvVar:
+    name: str
+    value: str
+    path: str
+    line: int
+    note: str = ''
+    disabled: bool = False
+
+
+@dataclass
+class Handler:
+    event: str
+    path: str
+    line: int
+    context: str
+    commands: list
+
+
+@dataclass
+class Exec:
+    command: str
+    path: str
+    line: int
+    note: str
+    at_start: bool
+
+
+MOD_NAMES = {
+    'SUPER': 'Super', 'WIN': 'Super', 'LOGO': 'Super', 'MOD4': 'Super', 'META': 'Super',
+    'SHIFT': 'Shift', 'CTRL': 'Ctrl', 'CONTROL': 'Ctrl', 'ALT': 'Alt', 'MOD1': 'Alt',
+    'ALTGR': 'AltGr', 'MOD5': 'AltGr',
+}
+MOD_ORDER = ['Super', 'Ctrl', 'Alt', 'AltGr', 'Shift']
+
+
+def split_keys(text):
+    mods, keys = [], []
+    for part in re.split(r'[+\s,]+', text or ''):
+        if not part:
+            continue
+        mod = MOD_NAMES.get(part.upper())
+        if mod:
+            if mod not in mods:
+                mods.append(mod)
+        else:
+            keys.append(part)
+    mods.sort(key=MOD_ORDER.index)
+    return tuple(mods), ' '.join(keys) or '?'
+
+
+class HyprModel:
+    def __init__(self, main_path):
+        self.main_path = main_path
+        self.binds, self.execs, self.rules, self.animations, self.curves = [], [], [], [], []
+        self.env, self.monitors, self.handlers, self.errors = [], [], [], []
+        self.settings = {}
+        self.files = []
+        self.modules = {}
+        self.locals = {}
+        self.functions = {}
+        self.missing = []
+
+    def load(self):
+        src = read_text(self.main_path)
+        if src is None:
+            self.missing.append(self.main_path)
+            return self
+        self.files.append(self.main_path)
+        interp = LuaInterp(self, self.main_path, src)
+        interp.run()
+        self.locals = {k: v for k, v in interp.scopes[0].items()}
+        return self
+
+    def require(self, name, interp, strict):
+        if not isinstance(name, str):
+            return Opaque('require(...)')
+        path = os.path.join(os.path.dirname(interp.path), name.replace('.', '/') + '.lua')
+        if path in self.modules:
+            return self.modules[path]
+        src = read_text(path)
+        if src is None:
+            if strict:
+                raise LuaModuleMissing(f"module '{name}' not found")
+            self.missing.append(path)
+            return Opaque(f'require("{name}")')
+        self.files.append(path)
+        sub = LuaInterp(self, path, src, interp.globals)
+        result = sub.run()
+        value = result[0] if result else True
+        self.modules[path] = value
+        return value
+
+    def add_bind(self, interp, keys, action, opts, line):
+        text = keys if isinstance(keys, str) else piece(keys)
+        mods, key = split_keys(text)
+        o = {}
+        if isinstance(opts, LuaTable):
+            o = {k: v for k, v in opts.hash.items()}
+        if isinstance(action, LuaFunction) and action.name != 'function':
+            self.functions[action.name] = (action, interp)
+        context = ''
+        if isinstance(action, LuaFunction):
+            context = interp.nearest_heading(action.line)
+        self.binds.append(Bind(text, mods, key, action, o, interp.path, line,
+                               interp.trailing(line), context or interp.above(line),
+                               interp.disabled, interp.loop))
+
+    def add_config(self, interp, tbl, line):
+        def walk(t, prefix):
+            for k, v in t.hash.items():
+                key = f'{prefix}{k}'
+                at = t.lines.get(k, line)
+                if isinstance(v, LuaTable) and v.hash and k not in ('gaps_in', 'gaps_out'):
+                    walk(v, key + '.')
+                else:
+                    self.settings[key] = Setting(key, v, interp.path, at, interp.trailing(at))
+        walk(tbl, '')
+
+    def add_exec(self, interp, cmd, line):
+        text = cmd if isinstance(cmd, str) else piece(cmd)
+        self.execs.append(Exec(text, interp.path, line, interp.trailing(line), interp.autostart > 0))
+
+    def get(self, key, default=None):
+        s = self.settings.get(key)
+        return default if s is None else s.value
+
+
+# ---------------------------------------------------------------- describing keybinds
+
+CATEGORIES = ['Apps', 'Windows', 'Workspaces', 'Screenshots & clipboard', 'Media', 'System', 'Other']
+
+KEY_LABELS = {
+    'left': '←', 'right': '→', 'up': '↑', 'down': '↓',
+    'return': 'Enter', 'enter': 'Enter', 'space': 'Space', 'tab': 'Tab', 'escape': 'Esc',
+    'backspace': 'Backspace', 'delete': 'Del', 'insert': 'Ins', 'print': 'Print',
+    'home': 'Home', 'end': 'End', 'prior': 'PgUp', 'next': 'PgDn', 'caps_lock': 'Caps',
+    'mouse:272': 'Left drag', 'mouse:273': 'Right drag', 'mouse:274': 'Middle click',
+    'mouse_down': 'Scroll down', 'mouse_up': 'Scroll up',
+    'xf86audioraisevolume': 'Volume up', 'xf86audiolowervolume': 'Volume down',
+    'xf86audiomute': 'Mute', 'xf86audiomicmute': 'Mic mute', 'xf86audioplay': 'Play',
+    'xf86audionext': 'Next track', 'xf86audioprev': 'Previous track',
+    'xf86monbrightnessup': 'Brightness up', 'xf86monbrightnessdown': 'Brightness down',
+    'ssharp': 'ß', 'udiaeresis': 'Ü', 'odiaeresis': 'Ö', 'adiaeresis': 'Ä', 'plus': '+',
+    'minus': '-', 'comma': ',', 'period': '.', 'numbersign': '#', 'less': '<',
+    'dead_circumflex': '^', 'dead_acute': '´', 'menu': 'Menu',
+}
+
+APP_NAMES = {
+    'kitty': 'Terminal', 'alacritty': 'Terminal', 'foot': 'Terminal', 'wezterm': 'Terminal',
+    'ghostty': 'Terminal', 'nautilus': 'File manager', 'thunar': 'File manager',
+    'dolphin': 'File manager', 'zen-browser': 'Browser', 'zen': 'Browser', 'firefox': 'Browser',
+    'code': 'Code editor', 'code-oss': 'Code editor', 'discord': 'Discord', 'steam': 'Steam',
+    'waypaper': 'Wallpaper picker', 'pavucontrol': 'Volume mixer', 'hyprpicker': 'Color picker',
+    'btop': 'System monitor', 'htop': 'System monitor',
+}
+
+COMMAND_RULES = [
+    (r'\bgrim\s+-g', 'Screenshot of an area', 'Screenshots & clipboard'),
+    (r'\bgrim\b', 'Screenshot of the whole screen', 'Screenshots & clipboard'),
+    (r'\bhyprshot\b.*-m\s+region', 'Screenshot of an area', 'Screenshots & clipboard'),
+    (r'cliphist\s+list', 'Clipboard history', 'Screenshots & clipboard'),
+    (r'\bhyprlock\b', 'Lock the screen', 'System'),
+    (r'output-volume\s+raise', 'Volume up', 'Media'),
+    (r'output-volume\s+lower', 'Volume down', 'Media'),
+    (r'output-volume\s+mute', 'Mute / unmute', 'Media'),
+    (r'input-volume\s+mute', 'Mute / unmute the microphone', 'Media'),
+    (r'brightness\s+raise', 'Brightness up', 'Media'),
+    (r'brightness\s+lower', 'Brightness down', 'Media'),
+    (r'playerctl\s+play-pause', 'Play / pause', 'Media'),
+    (r'playerctl\s+next', 'Next track', 'Media'),
+    (r'playerctl\s+previous', 'Previous track', 'Media'),
+    (r'wpctl\s+set-volume.*\+', 'Volume up', 'Media'),
+    (r'wpctl\s+set-volume.*-', 'Volume down', 'Media'),
+    (r'wpctl\s+set-mute', 'Mute / unmute', 'Media'),
+    (r'check-direct-scanout', 'Check whether direct scanout is active', 'System'),
+    (r'\brofi\b.*-show\s+drun', 'App launcher', 'Apps'),
+    (r'\brofi\b.*-show\s+run', 'Run a command', 'Apps'),
+    (r'\brofi\b.*-show\s+window', 'Switch between windows', 'Apps'),
+    (r'swaync-client\s+-t', 'Notification center', 'Apps'),
+    (r'hyprctl\s+reload', 'Reload Hyprland', 'System'),
+]
+
+DIRECTION = {'left': 'left', 'right': 'right', 'up': 'up', 'down': 'down',
+             'l': 'left', 'r': 'right', 'u': 'up', 'd': 'down'}
+
+
+def key_label(key):
+    k = key.lower()
+    if k in KEY_LABELS:
+        return KEY_LABELS[k]
+    return key.upper() if len(key) == 1 else key
+
+
+def first_word(cmd):
+    try:
+        words = shlex.split(cmd)
+    except ValueError:
+        words = cmd.split()
+    return os.path.basename(words[0]) if words else ''
+
+
+def describe_command(cmd):
+    """(title, explanation, category) for a command a bind or the bar runs."""
+    extra = []
+    title, cat = None, None
+    for rx, t, c in COMMAND_RULES:
+        if re.search(rx, cmd):
+            title, cat = t, c
+            break
+    if title and title.startswith('Screenshot'):
+        m = re.search(r'=\s*([^\s;]+)/\$\(', cmd)
+        if m:
+            extra.append(f'saved to {m.group(1)}')
+        if 'wl-copy' in cmd:
+            extra.append('copied to the clipboard')
+    elif title == 'Clipboard history':
+        extra.append('pick an older copy, it goes back into the clipboard')
+    elif title == 'Volume up':
+        m = re.search(r'--max-volume\s+(\d+)', cmd)
+        if m:
+            extra.append(f'stops at {m.group(1)} %')
+    elif title == 'Lock the screen' and 'pidof' in cmd:
+        extra.append('never opens a second lock screen')
+    if not title:
+        prog = first_word(cmd)
+        name = APP_NAMES.get(prog)
+        title = f'{name} ({prog})' if name else f'Run {prog}' if prog else 'Run a command'
+        cat = 'Apps'
+    text = ', '.join(extra)
+    return title, text[:1].upper() + text[1:], cat
+
+
+def describe_dispatch(d):
+    p, a = d.path, d.args
+    if p == 'exec_cmd':
+        return describe_command(piece(a[0]) if a else '')
+    direction = DIRECTION.get(str(d.arg('direction', '')).lower())
+    ws = d.arg('workspace')
+    if p == 'window.close':
+        return 'Close the window', '', 'Windows'
+    if p == 'window.kill':
+        return 'Kill the window', 'ends the app right away, for when Close does nothing', 'Windows'
+    if p == 'window.drag':
+        return 'Move a window with the mouse', '', 'Windows'
+    if p == 'window.resize' and not d.arg('x'):
+        return 'Resize a window with the mouse', '', 'Windows'
+    if p == 'window.fullscreen':
+        if d.arg('mode') == 'maximized':
+            return 'Maximize', 'fills the screen, bar and gaps stay', 'Windows'
+        return 'Fullscreen', 'covers everything, the bar too', 'Windows'
+    if p == 'window.move':
+        if ws is not None:
+            return f'Send the window to workspace {show(ws)}', '', 'Workspaces'
+        if direction:
+            return f'Move the window {direction}', '', 'Windows'
+    if p == 'window.swap' and direction:
+        side = {'left': 'on the left', 'right': 'on the right', 'up': 'above', 'down': 'below'}[direction]
+        return f'Swap with the window {side}', '', 'Windows'
+    if p == 'window.float':
+        act = d.arg('action', 'toggle')
+        return {'set': 'Float the window', 'unset': 'Tile the window'}.get(act, 'Float / tile the window'), '', 'Windows'
+    if p == 'window.center':
+        return 'Center the window', '', 'Windows'
+    if p == 'window.pin':
+        return 'Pin the window to every workspace', '', 'Windows'
+    if p == 'focus':
+        if ws is not None:
+            return f'Go to workspace {show(ws)}', '', 'Workspaces'
+        if direction:
+            return f'Focus the window {direction}', '', 'Windows'
+    if p == 'workspace.toggle_special':
+        name = piece(a[0]) if a else 'special'
+        return 'Special workspace', f'shows or hides "{name}", a hidden workspace on top of the current one', 'Workspaces'
+    if p == 'layout' and a and a[0] == 'togglesplit':
+        return 'Flip the split', 'side by side ↔ on top of each other', 'Windows'
+    if p == 'exit':
+        return 'Quit Hyprland', 'logs you out', 'System'
+    args = ', '.join(show(x) for x in a)
+    return p, args, 'Other'
+
+
+def describe_bind(b):
+    act = b.action
+    if isinstance(act, Dispatch):
+        title, text, cat = describe_dispatch(act)
+    elif isinstance(act, LuaFunction):
+        ctx = re.sub(r'^\s*(super|mod|shift|ctrl|alt|\s|\+|[A-Za-z0-9])+:\s*', '', b.context or '', flags=re.I)
+        if ctx and ctx != b.context or (ctx and len(ctx) > 12):
+            title = ctx[:1].upper() + ctx[1:]
+        else:
+            title = f'Runs {act.name}()'
+        text = f'Lua function {act.name}() at line {act.line}'
+        cat = 'Windows' if 'float' in (act.name + title).lower() else 'Other'
+    else:
+        title, text, cat = f'{show(act)}', '', 'Other'
+    note = b.note
+    if not note and b.context and not isinstance(act, LuaFunction):
+        ctx = re.sub(r'^[^:]{1,30}\+[^:]{1,30}:\s*', '', b.context)
+        words = set(re.findall(r'[a-z]+', ctx.lower()))
+        if words and len(words & set(re.findall(r'[a-z]+', title.lower()))) / len(words) < 0.5:
+            note = ctx
+    return title, text, cat, note
+
+
+def command_of(b):
+    if isinstance(b.action, Dispatch) and b.action.path == 'exec_cmd' and b.action.args:
+        return piece(b.action.args[0])
+    return ''
+
+
+def bind_flags(b):
+    flags = []
+    if b.opts.get('mouse'):
+        flags.append('hold and drag')
+    if b.opts.get('locked'):
+        flags.append('works when locked')
+    if b.opts.get('repeating'):
+        flags.append('repeats while held')
+    if b.opts.get('release'):
+        flags.append('on release')
+    return flags
+
+
+@dataclass
+class BindRow:
+    binds: list
+    title: str
+    text: str
+    category: str
+    note: str
+    command: str
+    flags: list
+    alt: bool = False
+
+    @property
+    def mods(self):
+        return self.binds[0].mods
+
+    @property
+    def keys(self):
+        if self.alt:
+            return ['  '.join(key_label(b.key) for b in self.binds)]
+        if len(self.binds) == 1:
+            return [key_label(self.binds[0].key)]
+        return [key_label(self.binds[0].key), '…', key_label(self.binds[-1].key)]
+
+    @property
+    def key_text(self):
+        keys = self.keys[0] if len(self.keys) == 1 else f'{self.keys[0]}…{self.keys[-1]}'
+        keys = keys.replace('  ', ' ')
+        return ' + '.join(self.mods + (keys,))
+
+    @property
+    def search_keys(self):
+        mods = ' '.join(m.lower() for m in self.mods)
+        return ' '.join(f'{mods} {b.key.lower()} {mods}+{b.key.lower()}' for b in self.binds)
+
+
+def merge_titles(a, b):
+    ta, tb = a.split(' '), b.split(' ')
+    if len(ta) != len(tb):
+        return a
+    return ' '.join(x if x == y else f'{x}–{y}' for x, y in zip(ta, tb))
+
+
+def bind_rows(binds):
+    rows, groups = [], {}
+    for b in binds:
+        if b.loop:
+            gk = (b.path, b.line, b.mods)
+            if gk in groups:
+                groups[gk].append(b)
+                continue
+            groups[gk] = [b]
+            rows.append(groups[gk])
+        else:
+            rows.append([b])
+    out = []
+    for group in rows:
+        title, text, cat, note = describe_bind(group[0])
+        if len(group) > 1:
+            title = merge_titles(title, describe_bind(group[-1])[0])
+        out.append(BindRow(group, title, text, cat, note, command_of(group[0]), bind_flags(group[0])))
+    return merge_directions(out)
+
+
+def merge_directions(rows):
+    """Super + Shift + left/right/up/down doing the same thing -> one row."""
+    out = []
+    for row in rows:
+        prev = out[-1] if out else None
+        b = row.binds[0]
+        a = prev.binds[0] if prev else None
+        if (prev and len(row.binds) == 1 and not b.loop and not a.loop and (prev.alt or len(prev.binds) == 1)
+                and isinstance(b.action, Dispatch) and isinstance(a.action, Dispatch)
+                and b.action.path == a.action.path and b.mods == a.mods and b.path == a.path
+                and b.action.arg('direction') is not None and a.action.arg('direction') is not None):
+            prev.binds.append(b)
+            prev.alt = True
+            continue
+        out.append(row)
+    for row in out:
+        if row.alt:
+            row.title = re.sub(r'\s+(on the\s+)?(left|right|up|down|above|below)$', '', row.title)
+            row.text = 'in the direction of the arrow'
+    return out
+
+
+# ---------------------------------------------------------------- other config files
+
+def parse_jsonc(text):
+    out, i, n, in_str = [], 0, len(text), False
+    while i < n:
+        c = text[i]
+        if in_str:
+            out.append(c)
+            if c == '\\' and i + 1 < n:
+                out.append(text[i + 1])
+                i += 2
+                continue
+            if c == '"':
+                in_str = False
+            i += 1
+            continue
+        if c == '"':
+            in_str = True
+        elif text.startswith('//', i):
+            j = text.find('\n', i)
+            i = n if j < 0 else j
+            continue
+        elif text.startswith('/*', i):
+            j = text.find('*/', i + 2)
+            i = n if j < 0 else j + 2
+            continue
+        out.append(c)
+        i += 1
+    return json.loads(re.sub(r',(\s*[}\]])', r'\1', ''.join(out)))
+
+
+def parse_rasi(text):
+    """rofi theme files: {selector: {property: value}}, @import paths, @theme name."""
+    text = re.sub(r'/\*.*?\*/', '', text or '', flags=re.S)
+    text = re.sub(r'(?m)^\s*//.*$', '', text)
+    imports, theme, blocks = [], None, {}
+    i, n, start, sel, in_str = 0, len(text), 0, None, ''
+    while i < n:
+        c = text[i]
+        if in_str:
+            if c == '\\':
+                i += 2
+                continue
+            if c == in_str:
+                in_str = ''
+        elif c in '"\'':
+            in_str = c
+        elif c == '{' and sel is None:
+            sel, start = ' '.join(text[start:i].split()), i + 1
+        elif c == '}' and sel is not None:
+            props = blocks.setdefault(sel, {})
+            for decl in split_outside_quotes(text[start:i], ';'):
+                key, colon, value = decl.partition(':')
+                if colon and key.strip():
+                    props[key.strip()] = value.strip()
+            sel, start = None, i + 1
+        elif c == ';' and sel is None:
+            stmt = text[start:i].strip()
+            m = re.match(r'@(import|theme)\s+"([^"]+)"', stmt)
+            if m:
+                if m.group(1) == 'import':
+                    imports.append(m.group(2))
+                else:
+                    theme = m.group(2)
+            start = i + 1
+        i += 1
+    tail = text[start:].strip()
+    m = re.match(r'@(import|theme)\s+"([^"]+)"', tail) if sel is None else None
+    if m:
+        (imports.append(m.group(2)) if m.group(1) == 'import' else None)
+        theme = m.group(2) if m.group(1) == 'theme' else theme
+    for stmt in re.finditer(r'@(import|theme)\s+"([^"]+)"\s*(?:\n|$)', text):
+        if stmt.group(1) == 'import' and stmt.group(2) not in imports:
+            imports.append(stmt.group(2))
+        elif stmt.group(1) == 'theme' and not theme:
+            theme = stmt.group(2)
+    return blocks, imports, theme
+
+
+def split_outside_quotes(text, sep):
+    out, cur, quote = [], [], ''
+    for c in text:
+        if quote:
+            quote = '' if c == quote else quote
+        elif c in '"\'':
+            quote = c
+        elif c == sep:
+            out.append(''.join(cur))
+            cur = []
+            continue
+        cur.append(c)
+    out.append(''.join(cur))
+    return [x.strip() for x in out if x.strip()]
+
+
+def parse_keyvalue(text, sep=None):
+    """kitty.conf style ('key value') or MangoHud style ('key=value' / 'flag')."""
+    out = {}
+    for raw in (text or '').split('\n'):
+        line = raw.strip()
+        if not line or line.startswith('#'):
+            continue
+        line = re.sub(r'\s+#.*$', '', line)
+        if sep:
+            k, _, v = line.partition(sep)
+        else:
+            parts = line.split(None, 1)
+            k, v = parts[0], parts[1] if len(parts) > 1 else ''
+        out[k.strip()] = v.strip()
+    return out
+
+
+def parse_hyprlang_blocks(text):
+    blocks, stack = [], []
+    for ln, raw in enumerate((text or '').split('\n'), 1):
+        line = re.sub(r'(^|\s)#.*$', '', raw).strip()
+        if not line:
+            continue
+        m = re.match(r'^([\w-]+)\s*\{$', line)
+        if m:
+            stack.append({'_name': m.group(1), '_line': ln, '_lines': {}})
+            continue
+        if line == '}':
+            if stack:
+                blocks.append(stack.pop())
+            continue
+        m = re.match(r'^([\w.:-]+)\s*=\s*(.*)$', line)
+        if m and stack:
+            stack[-1][m.group(1)] = m.group(2).strip()
+            stack[-1]['_lines'][m.group(1)] = ln
+    return blocks
+
+
+def parse_toml(text):
+    if not text:
+        return {}
+    if tomllib:
+        try:
+            return tomllib.loads(text)
+        except Exception:
+            return {}
+    data, cur = {}, None
+    cur = data
+    for raw in text.split('\n'):
+        line = raw.split(' #')[0].strip()
+        if not line or line.startswith('#'):
+            continue
+        m = re.match(r'^\[([^\]]+)\]$', line)
+        if m:
+            cur = data
+            for part in m.group(1).split('.'):
+                cur = cur.setdefault(part.strip().strip('"'), {})
+            continue
+        m = re.match(r'^([\w.-]+)\s*=\s*(.+)$', line)
+        if m:
+            v = m.group(2).strip()
+            if v[:1] in '"\'':
+                v = v[1:-1]
+            elif v in ('true', 'false'):
+                v = v == 'true'
+            elif re.fullmatch(r'-?\d+', v):
+                v = int(v)
+            cur[m.group(1)] = v
+    return data
+
+
+def unquote(v):
+    v = (v or '').strip()
+    return v[1:-1] if len(v) >= 2 and v[0] == v[-1] and v[0] in '"\'' else v
+
+
+def css_vars(text):
+    text = re.sub(r'/\*.*?\*/', '', text or '', flags=re.S)
+    return {m.group(1): m.group(2).strip() for m in re.finditer(r'(--[\w-]+)\s*:\s*([^;]+);', text)}
+
+
+# ---------------------------------------------------------------- shell commands
+
+SHELL_BUILTINS = {
+    'cd', 'export', 'exec', 'eval', 'set', 'source', '.', 'true', 'false', 'test', '[', '[[',
+    'echo', 'printf', 'if', 'then', 'else', 'fi', 'for', 'do', 'done', 'while', 'case', 'esac',
+    'read', 'local', 'return', 'exit', 'wait', 'kill', 'command', 'type', 'unset',
+}
+WRAPPERS = {'setsid', 'nohup', 'env', 'uwsm-app', 'sudo', 'exec', 'systemd-run', 'flatpak-spawn'}
+
+
+def programs_in(cmd):
+    progs = []
+    subs = re.findall(r'\$\(([^()]*)\)', cmd or '')
+    for part in [cmd or ''] + subs:
+        clean = re.sub(r'\$\([^()]*\)', 'X', part)
+        clean = re.sub(r'\d*>&\d+|\d*>>?\s*("[^"]*"|\S+)|<\s*("[^"]*"|\S+)', ' ', clean)
+        for seg in re.split(r'\|\||&&|[;|&]', clean):
+            try:
+                words = shlex.split(seg)
+            except ValueError:
+                words = seg.split()
+            while words and re.match(r'^[A-Za-z_][A-Za-z0-9_]*=', words[0]):
+                words.pop(0)
+            while words:
+                w = words.pop(0)
+                if w in ('<', '>', '>>', '2>&1') or w.startswith(('$', '>', '<', '-', '2>')):
+                    break
+                if w in SHELL_BUILTINS:
+                    break
+                progs.append(w)
+                if w not in WRAPPERS:
+                    break
+                while words and words[0].startswith('-'):
+                    words.pop(0)
+    seen = []
+    for p in progs:
+        if p not in seen:
+            seen.append(p)
+    return seen
+
+
+def find_program(prog):
+    if '/' in prog or prog.startswith('~'):
+        path = expand(prog)
+        return path if os.path.isfile(path) and os.access(path, os.X_OK) else None
+    search = os.environ.get('PATH', '/usr/bin') + os.pathsep + os.path.join(HOME, '.local', 'bin')
+    return shutil.which(prog, path=search)
+
+
+SCRIPT_RE = re.compile(r'(?:~|\$HOME|/home/[^/\s]+)/\.local/bin/([\w.+\-]+)')
+
+
+def read_head(path, size=4096):
+    if not os.path.isfile(path):
+        return b''
+    try:
+        with open(path, 'rb') as f:
+            return f.read(size)
+    except OSError:
+        return b''
+
+
+def script_description(path):
+    head = read_head(path).decode('utf-8', errors='replace')
+    lines = head.split('\n')
+    if not any(ln.startswith('#!') for ln in lines[:3]):
+        return None
+    desc = []
+    for ln in lines[1:20]:
+        s = ln.strip()
+        if not s and not desc:
+            continue
+        if s.startswith('#') and not s.startswith('#!'):
+            text = clean_comment(s.lstrip('#'))
+            if text and not re.match(r'^(shellcheck|vim:|-\*-)', text):
+                desc.append(text)
+            continue
+        break
+    text = ' '.join(desc)
+    name = os.path.basename(path)
+    text = re.sub(rf'^{re.escape(name)}\s*[-:–]\s*', '', text)
+    return text[:1].upper() + text[1:] if text else ''
+
+
+# ---------------------------------------------------------------- the whole rice
+
+MATUGEN_SCHEMES = [
+    ('scheme-content', 'close to the wallpaper'), ('scheme-expressive', 'playful, shifted hues'),
+    ('scheme-fidelity', 'very close to the wallpaper'), ('scheme-fruit-salad', 'bold, mixed hues'),
+    ('scheme-monochrome', 'grey only'), ('scheme-neutral', 'soft, almost grey'),
+    ('scheme-rainbow', 'colorful'), ('scheme-tonal-spot', 'calm, the default'),
+]
+
+
+@dataclass
+class Template:
+    name: str
+    input: str
+    output: str
+    hook: str
+    input_ok: bool
+    state: str          # ok / differs / missing
+    found: str
+
+
+@dataclass
+class Script:
+    name: str
+    path: str
+    exists: bool
+    description: str
+    used_by: list
+
+
+@dataclass
+class Check:
+    ok: bool
+    title: str
+    detail: str
+    page: str
+    source: tuple = None
+
+
+@dataclass
+class Rice:
+    accent: str = '#ffffff'
+    on_accent: str = '#1b1b1b'
+    accent_file: str = ''
+    hypr: HyprModel = None
+    rows: list = field(default_factory=list)
+    disabled_rows: list = field(default_factory=list)
+    waybar: dict = None
+    waybar_path: str = ''
+    waybar_error: str = ''
+    rofi: dict = field(default_factory=dict)
+    rofi_files: list = field(default_factory=list)
+    kitty: dict = field(default_factory=dict)
+    kitty_files: list = field(default_factory=list)
+    starship: dict = field(default_factory=dict)
+    waypaper: dict = field(default_factory=dict)
+    wallpaper: str = ''
+    wallpaper_name: str = ''
+    scheme: str = ''
+    color_index: str = ''
+    templates: list = field(default_factory=list)
+    matugen_path: str = ''
+    swaync: dict = field(default_factory=dict)
+    swaync_vars: dict = field(default_factory=dict)
+    swayosd: dict = field(default_factory=dict)
+    hyprlock: list = field(default_factory=list)
+    mangohud: dict = field(default_factory=dict)
+    mangohud_games: list = field(default_factory=list)
+    scripts: list = field(default_factory=list)
+    other_scripts: list = field(default_factory=list)
+    checks: list = field(default_factory=list)
+    files: list = field(default_factory=list)
+    user: str = ''
+    loaded: float = 0
+
+
+def find_accent():
+    sources = [
+        (cfg('gtk-4.0', 'colors.css'), r'--window-fg-color\s*:\s*(#[0-9a-fA-F]{6})'),
+        (cfg('waybar', 'colors.css'), r'@define-color\s+accent\s+(#[0-9a-fA-F]{6})'),
+        (cfg('kitty', 'colors.conf'), r'(?m)^\s*foreground\s+(#[0-9a-fA-F]{6})'),
+        (cfg('rofi', 'colors.rasi'), r'(?m)^\s*foreground\s*:\s*(#[0-9a-fA-F]{6})'),
+    ]
+    for path, rx in sources:
+        m = re.search(rx, read_text(path) or '')
+        if m:
+            return m.group(1).lower(), path
+    return '#ffffff', ''
+
+
+def find_on_accent(accent):
+    m = re.search(r'selected-normal-foreground\s*:\s*(#[0-9a-fA-F]{6})', read_text(cfg('rofi', 'colors.rasi')) or '')
+    if m:
+        return m.group(1).lower()
+    return mix(accent, '#000000', 0.82) if luminance(accent) > 0.18 else '#ffffff'
+
+
+def load_rice():
+    r = Rice(loaded=time.time())
+    r.accent, r.accent_file = find_accent()
+    r.on_accent = find_on_accent(r.accent)
+    try:
+        r.user = (pwd.getpwuid(os.getuid()).pw_gecos.split(',')[0] or pwd.getpwuid(os.getuid()).pw_name)
+    except KeyError:
+        r.user = os.environ.get('USER', '')
+
+    # Hyprland
+    r.hypr = HyprModel(cfg('hypr', 'hyprland.lua')).load()
+    active = [b for b in r.hypr.binds if not b.disabled]
+    r.rows = bind_rows(active)
+    r.disabled_rows = bind_rows([b for b in r.hypr.binds if b.disabled])
+
+    # Waybar
+    for name in ('config.jsonc', 'config.json', 'config'):
+        path = cfg('waybar', name)
+        text = read_text(path)
+        if text is not None:
+            r.waybar_path = path
+            try:
+                data = parse_jsonc(text)
+                r.waybar = data[0] if isinstance(data, list) and data else data
+            except (ValueError, IndexError) as e:
+                r.waybar_error = str(e)
+            break
+
+    # rofi: config.rasi, then its @theme, then that theme's @imports (later wins)
+    queue, seen = [cfg('rofi', 'config.rasi')], set()
+    while queue:
+        path = queue.pop(0)
+        if path in seen:
+            continue
+        seen.add(path)
+        text = read_text(path)
+        if text is None:
+            continue
+        r.rofi_files.append(path)
+        blocks, imports, theme = parse_rasi(text)
+        for sel, props in blocks.items():
+            r.rofi.setdefault(sel, {}).update(props)
+        if theme:
+            queue.append(expand(theme) if '/' in theme else cfg('rofi', theme + '.rasi'))
+        queue.extend(expand(i) if '/' in i else cfg('rofi', i) for i in imports)
+
+    # kitty (+ includes)
+    queue = [cfg('kitty', 'kitty.conf')]
+    while queue:
+        path = queue.pop(0)
+        text = read_text(path)
+        if text is None or path in r.kitty_files:
+            continue
+        r.kitty_files.append(path)
+        for raw in text.split('\n'):
+            line = raw.strip()
+            if not line or line.startswith('#'):
+                continue
+            k, _, v = line.partition(' ')
+            if k == 'include':
+                inc = expand(v.strip())
+                queue.append(inc if os.path.isabs(inc) else cfg('kitty', inc))
+            else:
+                r.kitty[k] = v.strip()
+
+    r.starship = parse_toml(read_text(os.environ.get('STARSHIP_CONFIG') or cfg('starship.toml')))
+
+    # waypaper -> wallpaper, scheme
+    text = read_text(cfg('waypaper', 'config.ini'))
+    if text:
+        cp = configparser.RawConfigParser(strict=False, interpolation=None)
+        try:
+            cp.read_string(text)
+            if cp.has_section('Settings'):
+                r.waypaper = dict(cp.items('Settings'))
+        except configparser.Error:
+            pass
+    post = r.waypaper.get('post_command', '')
+    m = re.search(r'(?:-t|--type)\s+(scheme-[\w-]+)', post)
+    r.scheme = m.group(1) if m else ('scheme-tonal-spot' if 'matugen' in post else '')
+    m = re.search(r'--source-color-index\s+(\d+)', post)
+    r.color_index = m.group(1) if m else ''
+    walls = [expand(w) for w in r.waypaper.get('wallpaper', '').split('\n') if w.strip()]
+    current = '/var/lib/sddm-wallpaper/current'
+    cur_info = file_info(current) if 'sddm-wallpaper' in post else None
+    if cur_info:
+        r.wallpaper = current
+        same = [w for w in walls if (file_info(w) or cur_info).st_size == cur_info.st_size and file_info(w)]
+        r.wallpaper_name = os.path.basename(same[0]) if same else 'current wallpaper'
+    else:
+        for w in walls:
+            if file_info(w):
+                r.wallpaper, r.wallpaper_name = w, os.path.basename(w)
+                break
+
+    # matugen templates and whether their outputs carry the current accent
+    r.matugen_path = cfg('matugen', 'config.toml')
+    mg = parse_toml(read_text(r.matugen_path))
+    for name, t in (mg.get('templates') or {}).items():
+        if not isinstance(t, dict):
+            continue
+        inp, out = expand(t.get('input_path', '')), expand(t.get('output_path', ''))
+        content = read_text(out)
+        if content is None:
+            state, found = 'missing', ''
+        elif r.accent[1:] in content.lower():
+            state, found = 'ok', r.accent
+        else:
+            hit = HEX6.search(content) or re.search(r'rgba?\(([0-9a-fA-F]{6})', content)
+            state, found = 'differs', ('#' + hit.group(1).lower()) if hit else ''
+        r.templates.append(Template(name, inp, out, t.get('post_hook', ''), bool(file_info(inp)), state, found))
+
+    # swaync, swayosd, hyprlock, MangoHud
+    try:
+        r.swaync = json.loads(read_text(cfg('swaync', 'config.json')) or '{}')
+    except ValueError:
+        r.swaync = {}
+    r.swaync_vars = css_vars(read_text(cfg('swaync', 'colors.css')))
+    r.swaync_vars.update(css_vars(read_text(cfg('swaync', 'style.css'))))
+    r.swayosd = parse_toml(read_text(cfg('swayosd', 'config.toml'))).get('server', {})
+    r.hyprlock = parse_hyprlang_blocks(read_text(cfg('hypr', 'hyprlock.conf')))
+    r.mangohud = parse_keyvalue(read_text(cfg('MangoHud', 'MangoHud.conf')), sep='=')
+    r.mangohud_games = [n[:-5] for n in list_dir(cfg('MangoHud')) if n.endswith('.conf') and n != 'MangoHud.conf']
+
+    load_scripts(r)
+    r.files = rice_files(r)
+    r.checks = health(r)
+    return r
+
+
+def command_sources(r):
+    """Every shell command the rice runs, with where it comes from: (cmd, label, path, line)."""
+    out = []
+    h = r.hypr
+    for e in h.execs:
+        out.append((e.command, 'autostart' if e.at_start else 'exec', e.path, e.line))
+    for row in r.rows:
+        if row.command:
+            out.append((row.command, row.key_text, row.binds[0].path, row.binds[0].line))
+    for hd in h.handlers:
+        for c in hd.commands:
+            out.append((c, f'on {hd.event}', hd.path, hd.line))
+    if r.waybar:
+        for name, conf in r.waybar.items():
+            if isinstance(conf, dict):
+                for k in ('on-click', 'on-click-right', 'on-click-middle', 'exec'):
+                    v = conf.get(k)
+                    if isinstance(v, str) and (' ' in v or v not in ('activate', 'close')):
+                        out.append((v, f'bar: {name}', r.waybar_path, 0))
+    post = r.waypaper.get('post_command')
+    if post:
+        out.append((post, 'waypaper', cfg('waypaper', 'config.ini'), 0))
+    for t in r.templates:
+        if t.hook:
+            out.append((t.hook, f'matugen: {t.name}', r.matugen_path, 0))
+    return out
+
+
+def load_scripts(r):
+    bindir = os.path.join(HOME, '.local', 'bin')
+    used = {}
+    for cmd, label, path, line in command_sources(r):
+        for name in SCRIPT_RE.findall(cmd):
+            used.setdefault(name, [])
+            if label not in used[name]:
+                used[name].append(label)
+    for name in sorted(used):
+        p = os.path.join(bindir, name)
+        exists = bool(file_info(p))
+        r.scripts.append(Script(name, p, exists, script_description(p) or '' if exists else '', used[name]))
+    for name in list_dir(bindir):
+        p = os.path.join(bindir, name)
+        if name in used or '.bak' in name or name.startswith('.') or os.path.islink(p) or not os.path.isfile(p):
+            continue
+        desc = script_description(p)
+        if desc is not None:
+            r.other_scripts.append(Script(name, p, True, desc, []))
+
+
+def rice_files(r):
+    groups = [
+        ('Hyprland', r.hypr.files + [cfg('hypr', 'hyprlock.conf'), cfg('hypr', 'hyprtoolkit.conf')]),
+        ('Waybar', [r.waybar_path or cfg('waybar', 'config.jsonc'), cfg('waybar', 'style.css'), cfg('waybar', 'colors.css')]),
+        ('rofi', r.rofi_files),
+        ('kitty', r.kitty_files),
+        ('Starship', [cfg('starship.toml')]),
+        ('fastfetch', [cfg('fastfetch', 'config.jsonc'), cfg('fastfetch', 'logo-color.sh')]),
+        ('GTK', [cfg('gtk-3.0', n) for n in ('gtk.css', 'colors.css', 'settings.ini')]
+         + [cfg('gtk-4.0', n) for n in ('gtk.css', 'colors.css', 'settings.ini')]),
+        ('matugen', [r.matugen_path] + [t.input for t in r.templates]),
+        ('waypaper', [cfg('waypaper', 'config.ini')]),
+        ('swaync', [cfg('swaync', n) for n in ('config.json', 'style.css', 'colors.css')]),
+        ('swayosd', [cfg('swayosd', n) for n in ('config.toml', 'style.css', 'colors.css')]),
+        ('MangoHud', [cfg('MangoHud', n) for n in list_dir(cfg('MangoHud')) if n.endswith('.conf')]),
+        ('Scripts', [s.path for s in r.scripts if s.exists]),
+    ]
+    out = []
+    for group, paths in groups:
+        seen = []
+        for p in paths:
+            if p and p not in seen and file_info(p):
+                seen.append(p)
+        if seen:
+            out.append((group, seen))
+    return out
+
+
+def health(r):
+    checks = []
+    h = r.hypr
+    for path, line, msg in h.errors:
+        checks.append(Check(False, f'Couldn\'t fully read {os.path.basename(path)}', f'line {line}: {msg}', 'files', (path, line)))
+    for path in h.missing:
+        checks.append(Check(False, f'{tilde(path)} is missing', 'the Hyprland config asks for it', 'files'))
+    if not h.missing and not h.errors:
+        checks.append(Check(True, 'Hyprland config read completely', ', '.join(os.path.basename(f) for f in h.files), 'windows'))
+
+    progs = {}
+    for cmd, label, path, line in command_sources(r):
+        for p in programs_in(cmd):
+            progs.setdefault(p, []).append((label, path, line))
+    for p, uses in progs.items():
+        found = find_program(p)
+        labels = []
+        for label, _, _ in uses:
+            if label not in labels:
+                labels.append(label)
+        path, line = uses[0][1], uses[0][2]
+        name = tilde(expand(p)) if p.startswith('~') else p
+        if found:
+            checks.append(Check(True, name, 'used by ' + ', '.join(labels[:4]), 'health', (path, line) if line else None))
+        else:
+            checks.append(Check(False, f'{name} not found', 'used by ' + ', '.join(labels[:4]), 'health', (path, line) if line else None))
+
+    for t in r.templates:
+        if not t.input_ok:
+            checks.append(Check(False, f'matugen template "{t.name}" is missing', tilde(t.input), 'accent'))
+        if t.state == 'missing':
+            checks.append(Check(False, f'{tilde(t.output)} not made yet', 'matugen writes it the next time the wallpaper changes', 'accent'))
+        elif t.state == 'differs':
+            checks.append(Check(False, f'{tilde(t.output)} has an older color', f'{t.found} instead of {r.accent}', 'accent'))
+    in_sync = sum(t.state == 'ok' for t in r.templates)
+    if r.templates and in_sync == len(r.templates):
+        checks.append(Check(True, 'All matugen outputs use the current accent', f'{in_sync} files, {r.accent}', 'accent'))
+
+    seen = {}
+    for b in h.binds:
+        if b.disabled:
+            continue
+        k = (b.mods, b.key.lower())
+        if k in seen:
+            o = seen[k]
+            checks.append(Check(False, f'{" + ".join(b.mods + (key_label(b.key),))} is bound twice',
+                                f'{os.path.basename(o.path)}:{o.line} and {os.path.basename(b.path)}:{b.line}', 'keybinds', (b.path, b.line)))
+        seen[k] = b
+    if r.waybar_error:
+        checks.append(Check(False, 'Waybar config couldn\'t be read', r.waybar_error, 'bar', (r.waybar_path, 1)))
+    checks.sort(key=lambda c: c.ok)
+    return checks
+
+
+# ---------------------------------------------------------------- terminal output
+
+def print_text(r):
+    width = max((len(row.key_text) for row in r.rows), default=10) + 2
+    print(f'Keybinds  ({len(r.hypr.binds)} binds, accent {r.accent})\n')
+    for cat in CATEGORIES:
+        rows = [row for row in r.rows if row.category == cat]
+        if not rows:
+            continue
+        print(cat.upper())
+        for row in rows:
+            extra = f'  ({row.text})' if row.text else ''
+            note = f'  # {row.note}' if row.note else ''
+            print(f'  {row.key_text:<{width}} {row.title}{extra}{note}')
+        print()
+    if r.disabled_rows:
+        print('COMMENTED OUT')
+        for row in r.disabled_rows:
+            print(f'  {row.key_text:<{width}} {row.title}')
+        print()
+
+
+def print_check(r):
+    bad = [c for c in r.checks if not c.ok]
+    for c in r.checks:
+        mark = 'ok  ' if c.ok else 'FAIL'
+        where = f'  [{os.path.basename(c.source[0])}:{c.source[1]}]' if c.source else ''
+        print(f'{mark}  {c.title} - {c.detail}{where}')
+    print(f'\n{len(r.checks) - len(bad)} of {len(r.checks)} checks ok')
+    return 1 if bad else 0
+
+
+# ---------------------------------------------------------------- window
+#
+# GTK 4 + libadwaita. The window has no own background: it takes the glass from
+# ~/.config/gtk-4.0/gtk.css like every other GTK app of the rice. Only the accent
+# is set here, so it can change live (GTK reads gtk.css once, at start).
+
+Gtk = Adw = Gdk = Gio = GLib = Pango = GdkPixbuf = Graphene = None
+
+
+def load_gi():
+    global Gtk, Adw, Gdk, Gio, GLib, Pango, GdkPixbuf, Graphene
+    import gi
+    gi.require_version('Gtk', '4.0')
+    gi.require_version('Adw', '1')
+    from gi.repository import Gtk, Adw, Gdk, Gio, GLib, Pango
+    try:
+        gi.require_version('GdkPixbuf', '2.0')
+        from gi.repository import GdkPixbuf
+    except (ImportError, ValueError):
+        GdkPixbuf = None
+    try:
+        gi.require_version('Graphene', '1.0')
+        from gi.repository import Graphene
+    except (ImportError, ValueError):
+        Graphene = None
+
+
+SECTIONS = [
+    ('overview', 'Overview', '\uf303'),
+    ('keybinds', 'Keybinds', '\uf11c'),
+    ('accent', 'Accent color', '\uf1fc'),
+    ('windows', 'Windows', '\uf2d0'),
+    ('bar', 'Bar', '\uf0db'),
+    ('launcher', 'Launcher', '\uf135'),
+    ('terminal', 'Terminal', '\uf120'),
+    ('lock', 'Lock screen', '\uf023'),
+    ('notify', 'Notifications', '\uf0f3'),
+    ('gaming', 'Gaming', '\uf11b'),
+    ('startup', 'Startup', '\uf04b'),
+    ('scripts', 'Scripts', '\uf121'),
+    ('files', 'Files', '\uf15b'),
+    ('health', 'Health', '\uf0f1'),
+]
+SECTION_TITLE = {name: title for name, title, _ in SECTIONS}
+
+CSS = '''
+@VARS@
+.ro-window { color: @ACC@; }
+.ro-sidebar { padding: 4px 6px 12px 12px; }
+.ro-nav { background: none; }
+.ro-nav > row { border-radius: 10px; padding: 0; margin: 1px 0; color: @ACC@; background: none; min-height: 0; }
+.ro-nav > row:hover { background-color: rgba(255, 255, 255, 0.04); }
+.ro-nav > row:selected { background-color: @ACC@; color: @ON@; }
+.ro-nav > row:selected .ro-count { color: @ON_DIM@; }
+.ro-navrow { padding: 7px 10px; }
+.ro-count { font-size: 9pt; color: @FAINT@; }
+.ro-count.ro-alert { color: @ACC@; font-weight: 700; }
+.ro-icon { font-family: "JetBrainsMono Nerd Font Propo", "JetBrainsMono Nerd Font", "Symbols Nerd Font", monospace; }
+.ro-apptitle { font-weight: 700; }
+.ro-h1 { font-size: 19pt; font-weight: 700; }
+.ro-h2 { font-size: 11.5pt; font-weight: 700; }
+.ro-big { font-size: 20pt; font-weight: 700; }
+.ro-hex { font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", monospace; font-size: 20pt; font-weight: 700; }
+.ro-hex.ro-small-hex { font-size: 13pt; }
+.ro-caption { font-size: 8.5pt; font-weight: 700; letter-spacing: 1px; color: @FAINT@; }
+.ro-dim { color: @DIM@; }
+.ro-faint { color: @FAINT@; }
+.ro-small { font-size: 9pt; }
+.ro-note { color: @DIM@; font-style: italic; font-size: 9.5pt; }
+.ro-mono { font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", monospace; font-size: 9.5pt; }
+.ro-card { background-color: rgba(255, 255, 255, 0.04); border-radius: 15px; padding: 6px; }
+.ro-pad { padding: 16px 18px; }
+.ro-inner { background-color: rgba(255, 255, 255, 0.04); border-radius: 12px; padding: 12px 14px; }
+.ro-row { border-radius: 10px; padding: 8px 12px; transition: background-color 500ms; }
+.ro-click:hover { background-color: rgba(255, 255, 255, 0.04); }
+.ro-flash { background-color: @ACC_FLASH@; transition: none; }
+.ro-chip { font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", monospace; font-size: 9.5pt; font-weight: 700;
+           background-color: rgba(255, 255, 255, 0.08); border-radius: 6px; padding: 1px 7px; color: @ACC@; }
+.ro-chip.ro-on { background-color: @ACC@; color: @ON@; }
+.ro-plus { color: @FAINT@; font-size: 9pt; }
+.ro-tag { font-size: 8.5pt; color: @DIM@; background-color: rgba(255, 255, 255, 0.05); border-radius: 6px; padding: 1px 7px; }
+.ro-code { font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", monospace; font-size: 10pt; }
+.ro-code.ro-prompt { font-size: 12pt; }
+.ro-value { font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", monospace; font-size: 9.5pt; }
+button.ro-link { font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", monospace; font-size: 8.5pt; color: @FAINT@;
+                 padding: 2px 6px; min-height: 0; min-width: 0; background: none; box-shadow: none; border-radius: 6px; }
+button.ro-link:hover { color: @ACC@; background-color: rgba(255, 255, 255, 0.06); }
+button.ro-btn { padding: 4px 12px; min-height: 0; background-color: rgba(255, 255, 255, 0.06); box-shadow: none; border-radius: 8px; color: @ACC@; }
+button.ro-btn:hover { background-color: rgba(255, 255, 255, 0.1); }
+button.ro-key { min-width: 0; min-height: 0; padding: 0; border-radius: 6px; background-color: rgba(255, 255, 255, 0.04);
+                color: @FAINT@; font-size: 9pt; box-shadow: none; }
+button.ro-key:hover { background-color: rgba(255, 255, 255, 0.09); color: @ACC@; }
+button.ro-key.ro-bound { background-color: @ACC@; color: @ON@; font-weight: 700; }
+button.ro-key.ro-bound:hover { background-color: @ACC_HOVER@; }
+button.ro-key.ro-held { background-color: rgba(255, 255, 255, 0.16); color: @ACC@; font-weight: 700; }
+.ro-seg { background-color: rgba(255, 255, 255, 0.04); border-radius: 10px; padding: 3px; }
+.ro-seg button { background: none; box-shadow: none; border-radius: 8px; padding: 3px 10px; min-height: 0; color: @DIM@; font-size: 9.5pt; }
+.ro-seg button:checked { background-color: @ACC@; color: @ON@; }
+button.ro-stat { background-color: rgba(255, 255, 255, 0.04); border-radius: 15px; padding: 12px 16px; box-shadow: none; color: @ACC@; }
+button.ro-stat:hover { background-color: rgba(255, 255, 255, 0.07); }
+.ro-media { border-radius: 15px; background-color: rgba(255, 255, 255, 0.04); }
+.ro-round { border-radius: 9999px; }
+.ro-swatch { border-radius: 9999px; }
+.ro-swatch-sq { border-radius: 15px; }
+.ro-pill { background-color: rgba(0, 0, 0, 0.6); border-radius: @PILL_R@px; padding: 3px 11px;
+           font-family: "Inter", "JetBrainsMono Nerd Font Propo"; font-size: 10pt; min-height: 20px; }
+.ro-barmock { background-color: rgba(255, 255, 255, 0.03); border-radius: 15px; padding: 7px 10px; }
+.ro-rofi { background-color: rgba(0, 0, 0, 0.6); border-radius: @ROFI_R@px; padding: 10px; }
+.ro-rofi-row { padding: 4px 10px; border-radius: @ROFI_SEL_R@px; }
+.ro-rofi-row.ro-sel { background-color: @ACC@; color: @ON@; }
+.ro-term { background-color: rgba(0, 0, 0, 0.35); border-radius: 12px; padding: 14px 16px; }
+.ro-step { background-color: rgba(255, 255, 255, 0.04); border-radius: 12px; padding: 12px; }
+.ro-stepicon { font-size: 15pt; }
+.ro-lockclock { font-family: "Inter Light", "Inter"; font-weight: 300; }
+.ro-lockfield { border-radius: 9999px; }
+.ro-viewer, .ro-viewer text { background: none; color: @ACC@; }
+.ro-viewer { font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", monospace; font-size: 10pt; }
+.ro-warn { color: @ACC@; font-weight: 700; }
+.ro-ok { color: @FAINT@; }
+.ro-search { min-width: 420px; }
+'''
+
+FG_NAMES = ['window', 'view', 'headerbar', 'sidebar', 'popover', 'dialog', 'card']
+
+PRETTY_TEMPLATE = {
+    'waybar': 'Waybar', 'gtk3': 'GTK 3 apps', 'gtk4': 'GTK 4 apps', 'icons': 'Folder icons',
+    'rofi': 'rofi', 'hyprland': 'Hyprland border', 'swaync': 'Notifications', 'swayosd': 'Volume pop-up',
+    'kitty': 'kitty (and starship, fastfetch text)', 'fastfetch': 'fastfetch logo',
+}
+
+SETTING_INFO = {
+    'general.gaps_in': ('Gap between windows', ''),
+    'general.gaps_out': ('Gap to the screen edge', ''),
+    'general.border_size': ('Border width', ''),
+    'general.col.active_border': ('Border of the focused window', 'comes from colors.lua, which matugen writes'),
+    'general.col.inactive_border': ('Border of the other windows', ''),
+    'general.snap.enabled': ('Snapping', 'floating windows snap to edges and to other windows'),
+    'general.snap.window_gap': ('Snap distance to windows', ''),
+    'general.snap.monitor_gap': ('Snap distance to the screen edge', ''),
+    'general.snap.respect_gaps': ('Snapping keeps the gaps', ''),
+    'general.allow_tearing': ('Tearing allowed', 'games may tear for less input lag'),
+    'general.layout': ('Layout', ''),
+    'dwindle.preserve_split': ('Keep the split', 'the split direction stays when windows open or close'),
+    'dwindle.force_split': ('Where new windows go', '0 = follows the mouse, 1 = left / top, 2 = right / bottom'),
+    'decoration.rounding': ('Corner radius', ''),
+    'decoration.shadow.enabled': ('Shadows', ''),
+    'decoration.shadow.range': ('Shadow size', ''),
+    'decoration.shadow.render_power': ('Shadow falloff', ''),
+    'decoration.blur.enabled': ('Blur', 'everything behind a transparent window is blurred'),
+    'decoration.blur.size': ('Blur size', ''),
+    'decoration.blur.passes': ('Blur passes', 'more passes = smoother, a bit more GPU work'),
+    'decoration.blur.popups': ('Blur popups', 'right-click and drop-down menus are blurred too'),
+    'input.kb_layout': ('Keyboard layout', ''),
+    'input.accel_profile': ('Mouse acceleration', '"flat" = none, the mouse moves 1:1'),
+    'input.sensitivity': ('Mouse sensitivity', '0 = unchanged'),
+    'quirks.skip_non_kms_dmabuf_formats': ('NVIDIA scanout fix', 'lets native Wayland + Vulkan games use direct scanout'),
+    'render.direct_scanout': ('Direct scanout', 'fullscreen games go straight to the monitor'),
+    'render.cm_auto_hdr': ('Automatic HDR', '0 = off'),
+    'misc.vrr': ('G-Sync / VRR', '0 = off, 1 = always, 2 = only in fullscreen'),
+    'misc.force_default_wallpaper': ('Hyprland default wallpaper', '0 = off, no mascot'),
+    'cursor.no_break_fs_vrr': ('Cursor keeps VRR', 'moving the mouse doesn\'t break VRR in fullscreen'),
+    'cursor.no_hardware_cursors': ('Hardware cursor', '0 = hardware cursor on (faster)'),
+    'cursor.min_refresh_rate': ('Lowest VRR refresh rate', ''),
+}
+SETTING_GROUPS = [
+    ('general', 'Layout & borders'), ('dwindle', 'Tiling'), ('decoration', 'Corners, blur & shadow'),
+    ('input', 'Input'), ('quirks', 'Fixes'), ('', 'Other'),
+]
+PX_KEYS = ('gaps_in', 'border_size', 'rounding', 'window_gap', 'monitor_gap', 'blur.size', 'shadow.range')
+
+WS_SELECTORS = {
+    'w[tv1]': 'only one tiled window on the workspace',
+    'w[t1]': 'only one tiled window on the workspace',
+    'w[1]': 'only one window on the workspace',
+    'f[1]': 'a maximized window on the workspace',
+    'f[0]': 'a fullscreen window on the workspace',
+}
+RULE_EFFECTS = {
+    ('border_size', 0): 'no border', ('rounding', 0): 'square corners', ('blur', True): 'blurred',
+    ('blur_popups', True): 'its popups blurred', ('no_vrr', True): 'no VRR', ('immediate', False): 'no tearing',
+    ('immediate', True): 'tearing allowed', ('suppress_event', 'maximize'): 'can\'t maximize itself',
+    ('no_focus', True): 'can\'t take focus', ('fullscreen_state', '2 2'): 'real fullscreen', ('float', True): 'floating',
+}
+
+ANIM_NAMES = {
+    'windows': 'Windows', 'windowsIn': 'Window opens', 'windowsOut': 'Window closes', 'windowsMove': 'Window moves',
+    'border': 'Border color change', 'borderangle': 'Border gradient turns', 'layers': 'Bar, launcher, pop-ups',
+    'layersIn': 'Pop-up opens', 'layersOut': 'Pop-up closes', 'workspaces': 'Switching workspaces',
+    'specialWorkspace': 'Special workspace', 'fade': 'Fading', 'fadeIn': 'Fade in', 'fadeOut': 'Fade out',
+}
+
+MODULE_INFO = {
+    'custom/logo': ('Logo', 'the Arch logo'),
+    'hyprland/workspaces': ('Workspaces', 'one dot per workspace'),
+    'hyprland/window': ('Window title', 'title of the focused window'),
+    'clock': ('Clock', ''),
+    'tray': ('Tray', 'icons of apps running in the background'),
+    'cpu': ('CPU', 'CPU usage'),
+    'memory': ('Memory', 'RAM usage'),
+    'group/volume': ('Volume', ''),
+    'pulseaudio': ('Volume', 'output volume'),
+    'pulseaudio/slider': ('Volume slider', ''),
+    'bluetooth': ('Bluetooth', 'number of connected devices'),
+    'network': ('Network', 'Wi-Fi or cable'),
+    'custom/notification-center': ('Notifications', 'the bell'),
+    'battery': ('Battery', ''), 'backlight': ('Brightness', ''), 'temperature': ('Temperature', ''),
+}
+BAR_SAMPLES = {'{usage}': '12', '{}': '38', '{volume}': '45', '{num_connections}': '1', '{icon}': '',
+               '{percentage}': '45', '{capacity}': '80', '{essid}': 'wifi', '{title}': 'Rice overview',
+               '{temperatureC}': '48'}
+APP_NAMES.update({'adw-bluetooth': 'Bluetooth settings', 'nm-wifi-gui': 'Wi-Fi settings',
+                  'blueman-manager': 'Bluetooth settings', 'nm-connection-editor': 'Network settings'})
+
+KB_ROWS = [
+    [('^', 'dead_circumflex'), ('1', '1'), ('2', '2'), ('3', '3'), ('4', '4'), ('5', '5'), ('6', '6'),
+     ('7', '7'), ('8', '8'), ('9', '9'), ('0', '0'), ('ß', 'ssharp'), ('´', 'dead_acute'), ('⌫', 'BackSpace', 2)],
+    [('Tab', 'Tab', 1.5), ('Q', 'q'), ('W', 'w'), ('E', 'e'), ('R', 'r'), ('T', 't'), ('Z', 'z'), ('U', 'u'),
+     ('I', 'i'), ('O', 'o'), ('P', 'p'), ('Ü', 'udiaeresis'), ('+', 'plus'), ('Enter', 'Return', 1.5)],
+    [('Caps', 'Caps_Lock', 1.75), ('A', 'a'), ('S', 's'), ('D', 'd'), ('F', 'f'), ('G', 'g'), ('H', 'h'),
+     ('J', 'j'), ('K', 'k'), ('L', 'l'), ('Ö', 'odiaeresis'), ('Ä', 'adiaeresis'), ('#', 'numbersign'), ('↵', 'Return', 1.25)],
+    [('Shift', '@Shift', 1.25), ('<', 'less'), ('Y', 'y'), ('X', 'x'), ('C', 'c'), ('V', 'v'), ('B', 'b'),
+     ('N', 'n'), ('M', 'm'), (',', 'comma'), ('.', 'period'), ('-', 'minus'), ('Shift', '@Shift', 2.75)],
+    [('Ctrl', '@Ctrl', 1.25), ('Super', '@Super', 1.25), ('Alt', '@Alt', 1.25), ('', 'space', 6.25),
+     ('AltGr', '@AltGr', 1.25), ('Super', '@Super', 1.25), ('Menu', 'Menu', 1.25), ('Ctrl', '@Ctrl', 1.25)],
+]
+KB_CLUSTER = [
+    [('Print', 'Print'), ('Home', 'Home'), ('End', 'End')],
+    [('Vol−', 'XF86AudioLowerVolume'), ('Vol+', 'XF86AudioRaiseVolume'), ('Mute', 'XF86AudioMute')],
+    [None, None, None],
+    [None, ('↑', 'up'), None],
+    [('←', 'left'), ('↓', 'down'), ('→', 'right')],
+]
+KEY_U, KEY_GAP, KEY_H = 36, 5, 34
+
+
+@dataclass
+class Item:
+    page: str
+    title: str
+    subtitle: str
+    hay: str
+    anchor: object
+    mods: tuple = ()
+    keys: list = None
+
+
+def L(text, *classes, wrap=False, xalign=0.0, select=False, ellipsize=False, chars=0, tooltip=None):
+    w = Gtk.Label(label=text, xalign=xalign)
+    if wrap:
+        w.set_wrap(True)
+        w.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+    if ellipsize:
+        w.set_ellipsize(Pango.EllipsizeMode.END)
+    if chars:
+        w.set_max_width_chars(chars)
+    if select:
+        w.set_selectable(True)
+    for c in classes:
+        w.add_css_class(c)
+    if tooltip:
+        w.set_tooltip_text(tooltip)
+    return w
+
+
+def B(vertical=False, spacing=0, *classes, hexpand=False, valign=None, halign=None):
+    w = Gtk.Box(orientation=Gtk.Orientation.VERTICAL if vertical else Gtk.Orientation.HORIZONTAL, spacing=spacing)
+    for c in classes:
+        w.add_css_class(c)
+    if hexpand:
+        w.set_hexpand(True)
+    if valign is not None:
+        w.set_valign(valign)
+    if halign is not None:
+        w.set_halign(halign)
+    return w
+
+
+def rasi_resolve(value, star, depth=0):
+    m = re.fullmatch(r'var\(\s*([\w-]+)\s*\)', (value or '').strip())
+    if m and depth < 6:
+        return rasi_resolve(star.get(m.group(1), ''), star, depth + 1)
+    return (value or '').strip()
+
+
+def rasi_color(value):
+    v = (value or '').strip()
+    m = re.fullmatch(r'rgba?\s*\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*(%?)\s*)?\)', v)
+    if m:
+        a = float(m.group(4)) / (100 if m.group(5) else 1) if m.group(4) else 1.0
+        return '#%02x%02x%02x' % tuple(min(255, int(x)) for x in m.group(1, 2, 3)), a
+    if v == 'transparent':
+        return '#000000', 0.0
+    m = HEX6.fullmatch(v)
+    return ('#' + m.group(1).lower(), 1.0) if m else None
+
+
+def desktop_apps(limit=7):
+    dirs = ['/usr/share/applications', os.path.join(HOME, '.local/share/applications'),
+            '/var/lib/flatpak/exports/share/applications', os.path.join(HOME, '.local/share/flatpak/exports/share/applications')]
+    apps = {}
+    for d in dirs:
+        for name in list_dir(d):
+            if not name.endswith('.desktop'):
+                continue
+            text = read_head(os.path.join(d, name), 8192).decode('utf-8', errors='replace')
+            entry = text.split('[Desktop Action')[0]
+
+            def get(key):
+                m = re.search(rf'(?m)^{key}=(.*)$', entry)
+                return m.group(1).strip() if m else ''
+            if get('Type') != 'Application' or get('NoDisplay') == 'true' or get('Hidden') == 'true':
+                continue
+            if get('Name'):
+                apps[name] = (get('Name'), get('Icon'))
+    return sorted(apps.values(), key=lambda a: a[0].casefold())[:limit]
+
+
+class RiceOverview:
+    def __init__(self):
+        flags = getattr(Gio.ApplicationFlags, 'DEFAULT_FLAGS', Gio.ApplicationFlags.FLAGS_NONE)
+        self.app = Adw.Application(application_id='io.github.viggo0paal21.riceoverview', flags=flags)
+        self.app.connect('activate', self.on_activate)
+        self.win = None
+        self.rice = None
+        self.pages = {}
+        self.items = []
+        self.dyn = {}
+        self.monitors = []
+        self.pending = 0
+        self.current = 'overview'
+        self.prev_page = 'overview'
+        self.kb_mode = ('Super',)
+        self.viewer_state = None
+        self.nav_lock = False
+        self.file_cache = {}
+        self.font_families = None
+
+    def run(self, argv):
+        return self.app.run(argv)
+
+    # ---- setup
+    def on_activate(self, app):
+        if self.win:
+            self.win.present()
+            return
+        Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK)
+        self.css = Gtk.CssProvider()
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), self.css, 900)
+        self.build_window()
+        self.reload(first=True)
+        self.watch()
+        self.win.present()
+
+    def build_window(self):
+        w = self.win = Adw.ApplicationWindow(application=self.app, title='Rice overview')
+        w.set_default_size(1200, 800)
+        w.add_css_class('ro-window')
+
+        header = Adw.HeaderBar()
+        brand = B(False, 8, valign=Gtk.Align.CENTER)
+        brand.append(L('\uf303', 'ro-icon'))
+        brand.append(L('Rice overview', 'ro-apptitle'))
+        header.pack_start(brand)
+        self.search = Gtk.SearchEntry(placeholder_text='Search keybinds, features, settings, files …')
+        self.search.add_css_class('ro-search')
+        self.search.set_key_capture_widget(w)
+        self.search.connect('search-changed', self.on_search)
+        self.search.connect('activate', self.on_search_activate)
+        self.search.connect('stop-search', lambda e: e.set_text(''))
+        keys = Gtk.EventControllerKey()
+        keys.connect('key-pressed', self.on_search_key)
+        self.search.add_controller(keys)
+        header.set_title_widget(self.search)
+        live = B(False, 6, valign=Gtk.Align.CENTER)
+        live.append(L('\uf111', 'ro-icon', 'ro-faint', 'ro-small'))
+        self.live = L('read-only · live', 'ro-faint', 'ro-small')
+        live.append(self.live)
+        live.set_tooltip_text(('The Linux kernel blocks this window from changing any file or starting any program (Landlock). '
+                               if LOCK else 'Only reads your configs. ')
+                              + 'Updates by itself when a config or the wallpaper changes.')
+        header.pack_end(live)
+
+        side = B(True, 6, 'ro-sidebar')
+        side.set_size_request(236, -1)
+        self.nav = Gtk.ListBox()
+        self.nav.add_css_class('ro-nav')
+        self.nav.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        self.nav_rows, self.counts = {}, {}
+        for name, title, icon in SECTIONS:
+            row = Gtk.ListBoxRow()
+            box = B(False, 12, 'ro-navrow')
+            glyph = L(icon, 'ro-icon', xalign=0.5)
+            glyph.set_size_request(18, -1)
+            box.append(glyph)
+            name_label = L(title)
+            name_label.set_hexpand(True)
+            box.append(name_label)
+            count = L('', 'ro-count')
+            box.append(count)
+            row.set_child(box)
+            self.nav.append(row)
+            self.nav_rows[name] = row
+            self.counts[name] = count
+        self.nav.connect('row-selected', self.on_nav)
+        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
+        scroll.set_child(self.nav)
+        side.append(scroll)
+        self.foot = L('', 'ro-faint', 'ro-small', wrap=True)
+        self.foot.set_margin_start(10)
+        side.append(self.foot)
+
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=120)
+        self.stack.set_hexpand(True)
+        self.stack.set_vexpand(True)
+        self.stack.add_named(self.build_viewer(), 'file')
+        self.search_page = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        self.stack.add_named(self.search_page, 'search')
+
+        body = B(False, 0)
+        body.append(side)
+        body.append(self.stack)
+        view = Adw.ToolbarView()
+        view.add_top_bar(header)
+        view.set_content(body)
+        self.toasts = Adw.ToastOverlay()
+        self.toasts.set_child(view)
+        w.set_content(self.toasts)
+
+        sc = Gtk.ShortcutController()
+        sc.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        for trigger, cb in (('<Control>f', self.focus_search), ('<Control>q', lambda: self.win.close()),
+                            ('<Control>w', lambda: self.win.close()), ('<Alt>Left', self.go_back)):
+            sc.add_shortcut(Gtk.Shortcut(trigger=Gtk.ShortcutTrigger.parse_string(trigger),
+                                         action=Gtk.CallbackAction.new(lambda *_a, f=cb: f() or True)))
+        w.add_controller(sc)
+        esc = Gtk.EventControllerKey()
+        esc.connect('key-pressed', self.on_window_key)
+        w.add_controller(esc)
+
+    def focus_search(self):
+        self.search.grab_focus()
+        self.search.select_region(0, -1)
+
+    def on_window_key(self, ctrl, keyval, code, state):
+        if keyval == Gdk.KEY_Escape:
+            if self.search.get_text():
+                self.search.set_text('')
+                return True
+            if self.stack.get_visible_child_name() == 'file':
+                self.go_back()
+                return True
+        return False
+
+    # ---- loading
+    def reload(self, first=False):
+        try:
+            rice = load_rice()
+        except Exception as e:  # a broken config must never take the window down
+            import traceback
+            traceback.print_exc()
+            if self.win:
+                self.toast(f'Couldn\'t read the configs: {e}')
+            return False
+        old = self.rice
+        scroll = {n: p.get_vadjustment().get_value() for n, p in self.pages.items()}
+        self.rice = rice
+        self.dyn, self.items, self.file_cache = {}, [], {}
+        self.bind_anchor = {}
+        for page in self.pages.values():
+            self.stack.remove(page)
+        self.pages = {}
+        builders = [self.page_overview, self.page_keybinds, self.page_accent, self.page_windows, self.page_bar,
+                    self.page_launcher, self.page_terminal, self.page_lock, self.page_notify, self.page_gaming,
+                    self.page_startup, self.page_scripts, self.page_files, self.page_health]
+        for build in builders:
+            try:
+                build()
+            except Exception:
+                import traceback
+                traceback.print_exc()
+                name = SECTIONS[builders.index(build)][0]
+                if name not in self.pages:
+                    self.page(name, SECTION_TITLE[name], 'This page couldn\'t be built from your configs.')
+        for name, _, _ in SECTIONS:
+            if name in self.pages:
+                self.stack.add_named(self.pages[name], name)
+        self.apply_css()
+        self.update_counts()
+        self.foot.set_label(f'Read {time.strftime("%H:%M:%S")}')
+        if first:
+            self.select_nav('overview')
+            self.stack.set_visible_child_name('overview')
+        else:
+            if old and old.accent != rice.accent:
+                self.toast(f'New accent {rice.accent} from the wallpaper')
+            if self.viewer_state:
+                self.open_file(*self.viewer_state, switch=False)
+            q = self.search.get_text().strip()
+            if q:
+                self.show_results(q)
+            elif self.stack.get_visible_child_name() != 'file':
+                self.stack.set_visible_child_name(self.current)
+            GLib.idle_add(self.restore_scroll, scroll)
+        return False
+
+    def restore_scroll(self, scroll):
+        for name, value in scroll.items():
+            if name in self.pages:
+                self.pages[name].get_vadjustment().set_value(value)
+        return False
+
+    def watch(self):
+        dirs = {
+            CONFIG: {'starship.toml'},
+            os.path.join(HOME, '.local', 'bin'): None,
+            '/var/lib/sddm-wallpaper': None,
+        }
+        for sub in ('hypr', 'waybar', 'rofi', 'kitty', 'matugen', 'matugen/templates', 'waypaper', 'swaync',
+                    'swayosd', 'gtk-3.0', 'gtk-4.0', 'fastfetch', 'MangoHud'):
+            dirs[cfg(sub)] = None
+        for d, only in dirs.items():
+            if not os.path.isdir(d):
+                continue
+            try:
+                mon = Gio.File.new_for_path(d).monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, None)
+            except GLib.Error:
+                continue
+            mon.connect('changed', self.on_changed, only)
+            self.monitors.append(mon)
+
+    def on_changed(self, mon, f, other, event, only):
+        name = f.get_basename() or ''
+        if only is not None and name not in only:
+            return
+        if name.endswith(('~', '.swp', '.swx')) or name.startswith('.#') or '.bak' in name:
+            return
+        if self.pending:
+            GLib.source_remove(self.pending)
+        self.pending = GLib.timeout_add(450, self.on_reload_timer)
+
+    def on_reload_timer(self):
+        self.pending = 0
+        self.reload()
+        return False
+
+    # ---- css
+    def apply_css(self):
+        acc, on = self.rice.accent, self.rice.on_accent
+        if Gtk.get_minor_version() >= 16:
+            vars_ = ':root { ' + ' '.join(f'--{n}-fg-color: {acc};' for n in FG_NAMES) + ' }'
+        else:
+            vars_ = '\n'.join(f'@define-color {n}_fg_color {acc};' for n in FG_NAMES)
+        rofi = self.rice.rofi
+        css = (CSS.replace('@VARS@', vars_)
+               .replace('@ACC_FLASH@', rgba(acc, 0.14)).replace('@ACC_HOVER@', rgba(acc, 0.85))
+               .replace('@ON_DIM@', rgba(on, 0.7)).replace('@ACC@', acc).replace('@ON@', on)
+               .replace('@DIM@', rgba(acc, 0.62)).replace('@FAINT@', rgba(acc, 0.38))
+               .replace('@PILL_R@', str(min(13, self.bar_radius())))
+               .replace('@ROFI_R@', self.num(rofi.get('window', {}).get('border-radius'), 15))
+               .replace('@ROFI_SEL_R@', self.num(rofi.get('element selected.normal', {}).get('border-radius'), 10)))
+        css += '\n'.join(f'.{cls} {{ {body} }}' for body, cls in self.dyn.items())
+        if hasattr(self.css, 'load_from_string'):
+            self.css.load_from_string(css)
+        else:
+            self.css.load_from_data(css.encode())
+
+    @staticmethod
+    def num(value, default):
+        m = re.search(r'[\d.]+', str(value or ''))
+        return fmt_num(float(m.group())) if m else str(default)
+
+    def dyn_class(self, body):
+        if body not in self.dyn:
+            self.dyn[body] = f'ro-d{len(self.dyn)}'
+        return self.dyn[body]
+
+    @staticmethod
+    def box_alpha(style):
+        """Opacity of the first dark, see-through background in a Waybar style.css."""
+        style = re.sub(r'/\*.*?\*/', '', style, flags=re.S)
+        names = dict(re.findall(r'@define-color\s+([\w-]+)\s+([^;]+);', style))
+        for m in re.finditer(r'background(?:-color)?\s*:\s*([^;]+);', style):
+            v = m.group(1).strip()
+            v = names.get(v[1:], v) if v.startswith('@') else v
+            h8 = re.fullmatch(r'#([0-9a-fA-F]{6})([0-9a-fA-F]{2})', v.strip())
+            c = (('#' + h8.group(1), int(h8.group(2), 16) / 255) if h8 else rasi_color(v))
+            if c and 0.05 < c[1] < 1 and luminance(c[0]) < 0.05:
+                return c[1]
+        return None
+
+    def bar_radius(self):
+        m = re.search(r'border-radius\s*:\s*(\d+)', read_text(cfg('waybar', 'style.css')) or '')
+        return int(m.group(1)) if m else 15
+
+    def toast(self, text):
+        t = Adw.Toast.new(text)
+        t.set_timeout(3)
+        self.toasts.add_toast(t)
+
+    # ---- navigation
+    def update_counts(self):
+        r = self.rice
+        bad = sum(not c.ok for c in r.checks + self.font_checks())
+        counts = {
+            'keybinds': len(r.rows), 'accent': f'{sum(t.state == "ok" for t in r.templates)}/{len(r.templates)}',
+            'bar': len(self.bar_modules()), 'startup': len([e for e in r.hypr.execs if e.at_start]),
+            'scripts': len(r.scripts), 'files': sum(len(p) for _, p in r.files),
+            'health': bad or '',
+        }
+        for name, label in self.counts.items():
+            label.set_label(str(counts.get(name, '')))
+            (label.add_css_class if name == 'health' and bad else label.remove_css_class)('ro-alert')
+
+    def select_nav(self, name):
+        row = self.nav_rows.get(name)
+        if row and self.nav.get_selected_row() is not row:
+            self.nav_lock = True
+            self.nav.select_row(row)
+            self.nav_lock = False
+
+    def on_nav(self, listbox, row):
+        if self.nav_lock or row is None:
+            return
+        name = next(n for n, r in self.nav_rows.items() if r is row)
+        self.navigate(name)
+
+    def navigate(self, page, anchor=None):
+        if page not in self.pages:
+            return
+        self.current = page
+        if self.search.get_text():
+            self.search.set_text('')
+        self.select_nav(page)
+        self.stack.set_visible_child_name(page)
+        if anchor is not None:
+            GLib.timeout_add(90, self.scroll_to, page, anchor)
+
+    def go_back(self):
+        if self.stack.get_visible_child_name() == 'file':
+            self.viewer_state = None
+            self.navigate(self.prev_page)
+
+    def scroll_to(self, page, anchor):
+        sw = self.pages.get(page)
+        if not sw or not anchor.get_mapped():
+            return False
+        target = sw.get_child().get_child() if sw.get_child() else None
+        y = None
+        if Graphene and hasattr(anchor, 'compute_point') and target:
+            ok, pt = anchor.compute_point(target, Graphene.Point())
+            y = pt.y if ok else None
+        elif target:
+            res = anchor.translate_coordinates(target, 0, 0)
+            if res and res[0] is not False:
+                y = res[-1]
+        if y is not None:
+            sw.get_vadjustment().set_value(max(0, y - 70))
+        anchor.add_css_class('ro-flash')
+        GLib.timeout_add(1300, lambda: anchor.remove_css_class('ro-flash') or False)
+        return False
+
+    # ---- search
+    def index(self, page, title, hay, anchor, subtitle='', mods=(), keys=None):
+        text = f'{title} {subtitle} {hay} {SECTION_TITLE.get(page, "")}'.lower()
+        self.items.append(Item(page, title, subtitle, text, anchor, tuple(mods), keys))
+
+    def on_search_key(self, ctrl, keyval, code, state):
+        if keyval == Gdk.KEY_Down and self.stack.get_visible_child_name() == 'search':
+            first = getattr(self, 'first_result', None)
+            if first:
+                first.grab_focus()
+                return True
+        return False
+
+    def on_search_activate(self, entry):
+        first = getattr(self, 'first_result', None)
+        if first:
+            first.activate()
+
+    def on_search(self, entry):
+        q = entry.get_text().strip()
+        if not q:
+            if self.stack.get_visible_child_name() == 'search':
+                self.stack.set_visible_child_name(self.current)
+                self.select_nav(self.current)
+            return
+        self.show_results(q)
+
+    def show_results(self, q):
+        terms = q.lower().split()
+        hits = []
+        for it in self.items:
+            if all(t in it.hay for t in terms):
+                tl = it.title.lower()
+                score = (5 if q.lower() in tl else 0) + (3 if tl.startswith(terms[0]) else 0) + sum(t in tl for t in terms)
+                hits.append((score, it))
+        col = B(True, 18)
+        col.set_margin_top(24)
+        col.set_margin_bottom(40)
+        col.set_margin_start(28)
+        col.set_margin_end(28)
+        total = len(hits)
+        file_hits = self.grep(q) if len(q) >= 3 else []
+        head = B(True, 4)
+        head.append(L(f'“{q}”', 'ro-h1', wrap=True))
+        head.append(L(f'{total} matches in the rice' + (f', {len(file_hits)} lines in your files' if file_hits else ''), 'ro-dim'))
+        col.append(head)
+        self.first_result = None
+        for name, title, icon in SECTIONS:
+            group = sorted((h for h in hits if h[1].page == name), key=lambda h: -h[0])
+            if not group:
+                continue
+            col.append(self.result_group(f'{title}  ·  {len(group)}', [h[1] for h in group]))
+        if file_hits:
+            col.append(self.file_hit_group(file_hits))
+        if not hits and not file_hits:
+            empty = B(True, 6, valign=Gtk.Align.CENTER)
+            empty.set_margin_top(60)
+            empty.append(L('\uf002', 'ro-icon', 'ro-big', 'ro-faint', xalign=0.5))
+            empty.append(L('Nothing in the rice matches that.', 'ro-dim', xalign=0.5))
+            empty.append(L('Try a key ("super q"), an app ("rofi"), or a word like "blur" or "border".', 'ro-faint', xalign=0.5))
+            col.append(empty)
+        clamp = Adw.Clamp(maximum_size=1060, tightening_threshold=860)
+        clamp.set_child(col)
+        self.search_page.set_child(clamp)
+        self.search_page.get_vadjustment().set_value(0)
+        self.stack.set_visible_child_name('search')
+        self.nav.unselect_all()
+
+    def result_group(self, caption, items):
+        wrap = B(True, 8)
+        wrap.append(L(caption.upper(), 'ro-caption'))
+        lb = Gtk.ListBox()
+        lb.add_css_class('ro-card')
+        lb.add_css_class('ro-nav')
+        lb.set_selection_mode(Gtk.SelectionMode.NONE)
+        for it in items[:40]:
+            row = Gtk.ListBoxRow()
+            box = B(False, 14, 'ro-row')
+            if it.keys is not None:
+                box.append(self.key_chips(it.mods, it.keys, 210))
+            mid = B(True, 2, hexpand=True, valign=Gtk.Align.CENTER)
+            mid.append(L(it.title, wrap=True))
+            if it.subtitle:
+                mid.append(L(it.subtitle, 'ro-dim', 'ro-small', ellipsize=True))
+            box.append(mid)
+            row.set_child(box)
+            row.it = it
+            lb.append(row)
+            if self.first_result is None:
+                self.first_result = row
+        lb.connect('row-activated', lambda _lb, row: self.navigate(row.it.page, row.it.anchor))
+        wrap.append(lb)
+        return wrap
+
+    def file_hit_group(self, hits):
+        wrap = B(True, 8)
+        wrap.append(L(f'IN YOUR FILES  ·  {len(hits)}', 'ro-caption'))
+        lb = Gtk.ListBox()
+        lb.add_css_class('ro-card')
+        lb.add_css_class('ro-nav')
+        lb.set_selection_mode(Gtk.SelectionMode.NONE)
+        for path, ln, text in hits:
+            row = Gtk.ListBoxRow()
+            box = B(False, 14, 'ro-row')
+            where = L(f'{os.path.basename(path)}:{ln}', 'ro-mono', 'ro-faint', tooltip=tilde(path))
+            where.set_size_request(210, -1)
+            box.append(where)
+            box.append(L(text.strip(), 'ro-mono', ellipsize=True))
+            box.get_last_child().set_hexpand(True)
+            row.set_child(box)
+            row.hit = (path, ln)
+            lb.append(row)
+            if self.first_result is None:
+                self.first_result = row
+        lb.connect('row-activated', lambda _lb, row: self.open_file(*row.hit))
+        wrap.append(lb)
+        return wrap
+
+    def grep(self, q, limit=60):
+        ql, out = q.lower(), []
+        for _, paths in self.rice.files:
+            for p in paths:
+                if p not in self.file_cache:
+                    st = file_info(p)
+                    self.file_cache[p] = read_text(p) if st and st.st_size < 512 * 1024 else ''
+                text = self.file_cache[p] or ''
+                if '\0' in text[:2048]:
+                    continue
+                for i, line in enumerate(text.split('\n'), 1):
+                    if ql in line.lower():
+                        out.append((p, i, line[:200]))
+                        if len(out) >= limit:
+                            return out
+        return out
+
+    # ---- file viewer (read-only)
+    def build_viewer(self):
+        box = B(True, 12)
+        box.set_margin_top(20)
+        box.set_margin_bottom(20)
+        box.set_margin_start(28)
+        box.set_margin_end(28)
+        head = B(False, 12)
+        back = Gtk.Button(label='\uf060  Back')
+        back.add_css_class('ro-btn')
+        back.connect('clicked', lambda *_: self.go_back())
+        head.append(back)
+        self.viewer_title = L('', 'ro-h2', ellipsize=True)
+        self.viewer_title.set_hexpand(True)
+        head.append(self.viewer_title)
+        self.viewer_meta = L('', 'ro-tag')
+        head.append(self.viewer_meta)
+        box.append(head)
+        self.viewer = Gtk.TextView()
+        self.viewer.set_editable(False)
+        self.viewer.set_cursor_visible(False)
+        self.viewer.set_monospace(True)
+        self.viewer.add_css_class('ro-viewer')
+        for side in ('top', 'bottom', 'left', 'right'):
+            getattr(self.viewer, f'set_{side}_margin')(12)
+        sw = Gtk.ScrolledWindow(vexpand=True)
+        sw.add_css_class('ro-card')
+        sw.set_child(self.viewer)
+        box.append(sw)
+        return box
+
+    def open_file(self, path, line=0, switch=True):
+        text = read_text(path)
+        if text is None:
+            self.toast(f'{tilde(path)} can\'t be read')
+            return
+        acc = self.rice.accent
+        buf = Gtk.TextBuffer()
+        buf.create_tag('no', foreground=rgba(acc, 0.3))
+        buf.create_tag('comment', foreground=rgba(acc, 0.5), style=Pango.Style.ITALIC)
+        buf.create_tag('hl', paragraph_background=rgba(acc, 0.14))
+        lines = text.split('\n')
+        if lines and lines[-1] == '':
+            lines.pop()
+        width = len(str(len(lines)))
+        ext = os.path.splitext(path)[1]
+        out, tags, pos = [], [], 0
+        for i, ln in enumerate(lines, 1):
+            no = f'{i:>{width}}   '
+            out.append(no)
+            tags.append(('no', pos, pos + len(no)))
+            pos += len(no)
+            c = self.comment_start(ln, ext)
+            if c >= 0:
+                tags.append(('comment', pos + c, pos + len(ln)))
+            out.append(ln + '\n')
+            pos += len(ln) + 1
+        buf.set_text(''.join(out))
+        for name, a, b in tags:
+            buf.apply_tag_by_name(name, buf.get_iter_at_offset(a), buf.get_iter_at_offset(b))
+        if line:
+            res = buf.get_iter_at_line(max(0, line - 1))
+            it = res[1] if isinstance(res, tuple) else res
+            end = it.copy()
+            end.forward_to_line_end()
+            buf.apply_tag_by_name('hl', it, end)
+        self.viewer.set_buffer(buf)
+        st = file_info(path)
+        self.viewer_title.set_label(tilde(path))
+        self.viewer_meta.set_label(f'read-only · {len(lines)} lines · {ago(st.st_mtime) if st else ""}')
+        self.viewer_state = (path, line)
+        if switch:
+            vis = self.stack.get_visible_child_name()
+            if vis not in ('file', 'search'):
+                self.prev_page = vis
+            elif vis == 'search':
+                self.prev_page = self.current
+            self.stack.set_visible_child_name('file')
+            self.nav.unselect_all()
+        if line:
+            GLib.timeout_add(80, self.scroll_viewer, line)
+
+    def scroll_viewer(self, line):
+        buf = self.viewer.get_buffer()
+        res = buf.get_iter_at_line(max(0, line - 1))
+        it = res[1] if isinstance(res, tuple) else res
+        self.viewer.scroll_to_iter(it, 0.0, True, 0.0, 0.3)
+        return False
+
+    @staticmethod
+    def comment_start(line, ext):
+        s = line.lstrip()
+        lead = len(line) - len(s)
+        if ext == '.lua':
+            m = re.search(r'--', line)
+            return m.start() if m and line[:m.start()].count('"') % 2 == 0 else -1
+        if ext in ('.css', '.rasi', '.jsonc', '.json'):
+            if s.startswith(('/*', '//', '*')):
+                return lead
+            return -1
+        if s.startswith('#') and not s.startswith('#!'):
+            return lead
+        m = re.search(r'\s#\s', line)
+        return m.start() + 1 if m else -1
+
+    # ---- widgets
+    def page(self, name, title, intro):
+        sw = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
+        clamp = Adw.Clamp(maximum_size=1060, tightening_threshold=860)
+        col = B(True, 20)
+        col.set_margin_top(24)
+        col.set_margin_bottom(48)
+        col.set_margin_start(28)
+        col.set_margin_end(28)
+        head = B(True, 6)
+        head.append(L(title, 'ro-h1'))
+        if intro:
+            head.append(L(intro, 'ro-dim', wrap=True))
+        col.append(head)
+        clamp.set_child(col)
+        sw.set_child(clamp)
+        self.pages[name] = sw
+        self.index(name, title, '', head)
+        return col
+
+    def section(self, parent, caption, aside=None, card=True):
+        wrap = B(True, 8)
+        head = B(False, 8)
+        cap = L(caption.upper(), 'ro-caption')
+        cap.set_hexpand(True)
+        cap.set_valign(Gtk.Align.END)
+        head.append(cap)
+        if aside is not None:
+            head.append(aside)
+        wrap.append(head)
+        body = B(True, 2, 'ro-card') if card else B(True, 12)
+        wrap.append(body)
+        parent.append(wrap)
+        return body
+
+    def row(self, card, page, title, text='', mono='', note='', keys=None, mods=(), tags=(), value=None,
+            swatch=None, source=None, status=None, icon=None, search='', on_click=None, dim=False, code=False):
+        r = B(False, 14, 'ro-row')
+        if status is not None:
+            r.append(self.status_icon(status))
+        if icon:
+            ic = L(icon, 'ro-icon', 'ro-dim', xalign=0.5)
+            ic.set_size_request(22, -1)
+            r.append(ic)
+        if keys is not None:
+            r.append(self.key_chips(mods, keys))
+        mid = B(True, 2, hexpand=True, valign=Gtk.Align.CENTER)
+        mid.append(L(title, *(('ro-dim',) if dim else ()), *(('ro-code',) if code else ()), wrap=True))
+        if text:
+            mid.append(L(text, 'ro-dim', wrap=True))
+        if mono:
+            mid.append(L(mono, 'ro-mono', 'ro-faint', wrap=True))
+        if note:
+            mid.append(L(note, 'ro-note', wrap=True))
+        r.append(mid)
+        for t in tags:
+            tag = L(t, 'ro-tag')
+            tag.set_valign(Gtk.Align.CENTER)
+            r.append(tag)
+        if swatch:
+            r.append(self.swatch(swatch))
+        if value is not None:
+            if isinstance(value, str):
+                value = self.value_label(value)
+            value.set_valign(Gtk.Align.CENTER)
+            r.append(value)
+        if source:
+            r.append(self.source_link(*source))
+        if on_click:
+            r.add_css_class('ro-click')
+            r.set_cursor_from_name('pointer')
+            g = Gtk.GestureClick()
+            g.connect('released', lambda *_: on_click())
+            r.add_controller(g)
+        card.append(r)
+        self.index(page, title, f'{text} {mono} {note} {" ".join(tags)} {search} '
+                   f'{value.get_label() if isinstance(value, Gtk.Label) else ""}', r,
+                   subtitle=text or mono, mods=mods, keys=keys)
+        return r
+
+    def status_icon(self, ok):
+        w = L('\uf00c' if ok else '\uf071', 'ro-icon', 'ro-ok' if ok else 'ro-warn', xalign=0.5)
+        w.set_size_request(18, -1)
+        w.set_valign(Gtk.Align.CENTER)
+        return w
+
+    def key_chips(self, mods, keys, width=236):
+        box = B(False, 4, valign=Gtk.Align.CENTER)
+        box.set_size_request(width, -1)
+        parts = list(mods) + list(keys)
+        for i, p in enumerate(parts):
+            if p == '…':
+                box.append(L('…', 'ro-faint'))
+                continue
+            if i > 0 and parts[i - 1] != '…':
+                box.append(L('+', 'ro-plus'))
+            box.append(L(p, 'ro-chip'))
+        return box
+
+    def swatch(self, color, size=14, square=False):
+        hc = hypr_color(color) if isinstance(color, str) else None
+        b = Gtk.Box()
+        b.set_size_request(size, size)
+        b.set_valign(Gtk.Align.CENTER)
+        b.set_halign(Gtk.Align.START)
+        b.add_css_class('ro-swatch-sq' if square else 'ro-swatch')
+        if hc and hc[1] < 0.02:
+            b.add_css_class(self.dyn_class('background-color: rgba(255, 255, 255, 0.06);'))
+            b.set_tooltip_text('transparent')
+        elif hc:
+            b.add_css_class(self.dyn_class(f'background-color: {rgba(hc[0], round(hc[1], 3))};'))
+            b.set_tooltip_text(hc[0])
+        return b
+
+    def source_link(self, path, line=0):
+        text = os.path.basename(path) + (f':{line}' if line else '')
+        b = Gtk.Button(label=text)
+        b.add_css_class('ro-link')
+        b.set_valign(Gtk.Align.CENTER)
+        b.set_tooltip_text(f'Show {tilde(path)}' + (f' at line {line}' if line else '') + ' (read-only)')
+        b.connect('clicked', lambda *_: self.open_file(path, line))
+        return b
+
+    def picture(self, path, width, height, blur=False, round_=False):
+        box = Gtk.Box()
+        box.set_size_request(width, height)
+        box.add_css_class('ro-round' if round_ else 'ro-media')
+        box.set_overflow(Gtk.Overflow.HIDDEN)
+        tex = self.texture(path, width, height, blur)
+        if tex:
+            pic = Gtk.Picture()
+            pic.set_paintable(tex)
+            pic.set_can_shrink(True)
+            if hasattr(pic, 'set_content_fit'):
+                pic.set_content_fit(Gtk.ContentFit.COVER)
+            pic.set_hexpand(True)
+            pic.set_vexpand(True)
+            box.append(pic)
+        return box
+
+    def texture(self, path, width, height, blur=False):
+        if not path or not file_info(path):
+            return None
+        try:
+            if GdkPixbuf is None:
+                return Gdk.Texture.new_from_filename(path)
+            pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, width * 2, height * 2, True) if not blur else \
+                GdkPixbuf.Pixbuf.new_from_file_at_scale(path, 48, 48, True)
+            if blur:
+                pb = pb.scale_simple(width, int(width * pb.get_height() / max(1, pb.get_width())),
+                                     GdkPixbuf.InterpType.BILINEAR)
+            fmt = Gdk.MemoryFormat.R8G8B8A8 if pb.get_has_alpha() else Gdk.MemoryFormat.R8G8B8
+            return Gdk.MemoryTexture.new(pb.get_width(), pb.get_height(), fmt, pb.read_pixel_bytes(), pb.get_rowstride())
+        except Exception:
+            return None
+
+    # ---- shared bits
+    def settings_rows(self, card, page, settings):
+        for s in settings:
+            title, info = SETTING_INFO.get(s.key, (s.key.split('.')[-1].replace('_', ' ').capitalize(), ''))
+            text = info or clean_comment(s.note)
+            self.row(card, page, title, text=text, value=self.value_widget(s.key, s.value),
+                     source=(s.path, s.line), search=s.key + ' ' + s.note)
+
+    def value_widget(self, key, v):
+        hc = hypr_color(v) if isinstance(v, str) else None
+        if hc:
+            box = B(False, 8, valign=Gtk.Align.CENTER)
+            box.append(self.swatch(v))
+            box.append(L('transparent' if hc[1] < 0.02 else hc[0] + ('' if hc[1] > 0.99 else f' · {round(hc[1] * 100)} %'), 'ro-value'))
+            return box
+        return self.value_label(self.value_text(key, v))
+
+    @staticmethod
+    def value_label(text):
+        long = len(text) > 30
+        w = L(text, 'ro-value', xalign=1.0, wrap=long, chars=30 if long else 0)
+        if long:
+            w.set_width_chars(18)
+        return w
+
+    @staticmethod
+    def value_text(key, v):
+        if isinstance(v, bool):
+            return 'on' if v else 'off'
+        if isinstance(v, LuaTable) and key.endswith(('gaps_out', 'gaps_in')):
+            return ' · '.join(f'{k} {show(x)}' for k, x in v.hash.items()) + ' px'
+        if is_num(v):
+            if key.endswith(PX_KEYS):
+                return f'{fmt_num(v)} px'
+            if key.endswith('refresh_rate'):
+                return f'{fmt_num(v)} Hz'
+            return fmt_num(v)
+        return show(v)
+
+    def describe_rule(self, rule):
+        t = rule.table
+        match = t.get('match')
+        conds = []
+        if isinstance(match, LuaTable):
+            for k, v in match.hash.items():
+                if k == 'workspace':
+                    conds.append(WS_SELECTORS.get(v, f'workspace {show(v)}'))
+                elif k == 'float':
+                    if not (v is False and WS_SELECTORS.get(match.get('workspace'), '').find('tiled') >= 0):
+                        conds.append('floating' if v else 'tiled')
+                elif k in ('class', 'title', 'namespace'):
+                    conds.append(f'{k} "{show(v)}"')
+                elif isinstance(v, bool):
+                    conds.append(k.replace('_', ' ') if v else f'not {k.replace("_", " ")}')
+                else:
+                    conds.append(f'{k} {show(v)}')
+        effects = []
+        for k, v in t.hash.items():
+            if k in ('match', 'name'):
+                continue
+            if k == 'ignore_alpha':
+                continue
+            effects.append(RULE_EFFECTS.get((k, v), f'{k.replace("_", " ")} {show(v)}'))
+        return conds, effects
+
+    def rule_row(self, card, page, rl):
+        conds, effects = self.describe_rule(rl)
+        title = rl.context or show(rl.table.get('name') or '') or ', '.join(effects)
+        when = f'When {" and ".join(conds)}: ' if conds else ''
+        self.row(card, page, title[:1].upper() + title[1:], text=when + ', '.join(effects),
+                 source=(rl.path, rl.line), search=show(rl.table))
+
+    def bar_modules(self):
+        wb = self.rice.waybar or {}
+        out = []
+        for side in ('modules-left', 'modules-center', 'modules-right'):
+            for m in wb.get(side, []) or []:
+                out.append((side, m))
+        return out
+
+    def bar_pill(self, name):
+        if name.split('#')[0] != 'hyprland/workspaces':
+            return L(self.bar_sample(name), 'ro-pill', xalign=0.5)
+        pill = B(False, 8, 'ro-pill')
+        for i, dot in enumerate(self.bar_sample(name).split()):
+            pill.append(L(dot, *(() if i == 0 else ('ro-faint',))))
+        return pill
+
+    def bar_sample(self, name, depth=0):
+        wb = self.rice.waybar or {}
+        conf = wb.get(name, {}) if isinstance(wb.get(name), dict) else {}
+        base = name.split('#')[0]
+        if base.startswith('group/') and depth < 2:
+            mods = conf.get('modules') or []
+            return self.bar_sample(mods[0], depth + 1) if mods else name
+        if base == 'hyprland/workspaces':
+            icons = conf.get('format-icons') or {}
+            dot = icons.get('active') or icons.get('default') or '●'
+            return f'{dot}  {icons.get("default", dot)}  {icons.get("empty", dot)}'
+        if base == 'hyprland/window':
+            return 'Rice overview'
+        if base == 'tray':
+            return '• •'
+        fmt = conf.get('format', '')
+        if base == 'network':
+            fmt = conf.get('format-wifi') or conf.get('format-ethernet') or fmt
+        if base == 'clock':
+            fmt = fmt or '{:%H:%M}'
+            return re.sub(r'\{:([^}]*)\}', lambda m: time.strftime(m.group(1)), fmt).strip()
+        out = re.sub(r'\{[^}]*\}', lambda m: BAR_SAMPLES.get(m.group(0), '42'), fmt).strip()
+        return out or MODULE_INFO.get(base, (base,))[0]
+
+    def font_checks(self):
+        if self.font_families is None:
+            try:
+                fm = self.win.get_pango_context().get_font_map()
+                self.font_families = {f.get_name() for f in fm.list_families()}
+            except Exception:
+                self.font_families = set()
+        if not self.font_families:
+            return []
+        r = self.rice
+        wanted = ['Inter']
+        for src in (r.kitty.get('font_family', ''), unquote(r.rofi.get('configuration', {}).get('font', ''))):
+            for part in src.split(','):
+                name = re.sub(r'\s+\d+(\.\d+)?$', '', part.strip())
+                if name and name not in wanted:
+                    wanted.append(name)
+        if 'JetBrainsMono Nerd Font Propo' not in wanted:
+            wanted.append('JetBrainsMono Nerd Font Propo')
+        return [Check(name in self.font_families, f'Font {name}' + ('' if name in self.font_families else ' not installed'),
+                      'used by the rice', 'health') for name in wanted]
+
+    # ================================================================ pages
+
+    def page_overview(self):
+        r, h = self.rice, self.rice.hypr
+        col = self.page('overview', 'Rice overview',
+                        'Everything your rice does, read live from your configs. '
+                        + ('This window only reads, and the Linux kernel locks it so it couldn\'t change a file even by mistake.'
+                           if LOCK else 'This window only reads; it never changes a file.'))
+        hero = B(False, 16)
+        left = B(True, 8)
+        left.append(self.picture(r.wallpaper, 470, 264))
+        wall = B(False, 8)
+        wall.append(L('\uf03e', 'ro-icon', 'ro-faint'))
+        wall.append(L(r.wallpaper_name or 'no wallpaper found in waypaper', 'ro-mono', 'ro-faint', ellipsize=True))
+        left.append(wall)
+        hero.append(left)
+
+        acc = B(True, 14, 'ro-card', 'ro-pad', hexpand=True)
+        top = B(False, 16)
+        top.append(self.swatch(r.accent, 64, square=True))
+        names = B(True, 2, valign=Gtk.Align.CENTER)
+        names.append(L(r.accent, 'ro-hex', select=True))
+        on = B(False, 6)
+        on.append(self.swatch(r.on_accent, 10))
+        on.append(L(f'text on the accent  {r.on_accent}', 'ro-dim', 'ro-small'))
+        names.append(on)
+        top.append(names)
+        acc.append(top)
+        ok = sum(t.state == 'ok' for t in r.templates)
+        facts = [
+            ('Scheme', r.scheme or 'not set'),
+            ('Color', 'the most dominant one in the wallpaper' if r.color_index == '0'
+             else f'color #{r.color_index} of the wallpaper' if r.color_index else 'matugen asks which one'),
+            ('Made by', 'matugen, every time waypaper sets a wallpaper' if 'matugen' in r.waypaper.get('post_command', '') else 'matugen'),
+            ('In sync', f'{ok} of {len(r.templates)} apps use it'),
+        ]
+        acc.append(self.fact_grid(facts))
+        more = Gtk.Button(label='How the accent works  \uf061')
+        more.add_css_class('ro-btn')
+        more.set_halign(Gtk.Align.START)
+        more.connect('clicked', lambda *_: self.navigate('accent'))
+        acc.append(more)
+        hero.append(acc)
+        col.append(hero)
+        self.index('overview', 'Current accent color', f'{r.accent} matugen wallpaper {r.scheme}', acc)
+
+        bad = sum(not c.ok for c in r.checks + self.font_checks())
+        stats = Gtk.Box(spacing=12, homogeneous=True)
+        for number, text, page in (
+                (len(r.rows), 'keybinds', 'keybinds'),
+                (len(r.templates), 'apps follow the accent', 'accent'),
+                (len(self.bar_modules()), 'modules in the bar', 'bar'),
+                (len([e for e in h.execs if e.at_start]), 'programs at login', 'startup'),
+                (bad if bad else '\uf00c', 'problems found' if bad else 'all checks passed', 'health')):
+            btn = Gtk.Button()
+            btn.add_css_class('ro-stat')
+            inner = B(True, 2)
+            inner.append(L(str(number), 'ro-big', *(('ro-icon',) if number == '\uf00c' else ())))
+            inner.append(L(text, 'ro-dim', 'ro-small', wrap=True))
+            btn.set_child(inner)
+            btn.connect('clicked', lambda *_, p=page: self.navigate(p))
+            stats.append(btn)
+        col.append(stats)
+
+        card = self.section(col, 'Keys you use the most')
+        grid = Gtk.Grid(column_spacing=24, row_spacing=2, column_homogeneous=True)
+        for i, row in enumerate(self.essentials()):
+            cell = B(False, 10, 'ro-row', 'ro-click')
+            cell.append(self.key_chips(row.mods, row.keys, 170))
+            title = L(row.title, ellipsize=True)
+            title.set_hexpand(True)
+            cell.append(title)
+            g = Gtk.GestureClick()
+            g.connect('released', lambda *_, rw=row: self.navigate('keybinds', self.bind_anchor.get(id(rw))))
+            cell.add_controller(g)
+            cell.set_cursor_from_name('pointer')
+            grid.attach(cell, i % 2, i // 2, 1, 1)
+        card.append(grid)
+
+        card = self.section(col, 'At a glance')
+        card.append(self.fact_grid(self.glance(), pad=True))
+
+    def fact_grid(self, facts, pad=False):
+        grid = Gtk.Grid(column_spacing=18, row_spacing=8)
+        if pad:
+            for side in ('top', 'bottom', 'start', 'end'):
+                getattr(grid, f'set_margin_{side}')(10 if side in ('top', 'bottom') else 12)
+        for i, (name, value) in enumerate(facts):
+            k = L(name, 'ro-dim')
+            k.set_valign(Gtk.Align.START)
+            grid.attach(k, 0, i, 1, 1)
+            v = L(value, wrap=True)
+            v.set_hexpand(True)
+            grid.attach(v, 1, i, 1, 1)
+        return grid
+
+    def essentials(self):
+        """The binds worth knowing first: apps, lock, window basics, screenshots, workspaces."""
+        def rank(rw):
+            if rw.category == 'Apps':
+                return 0
+            if 'Lock' in rw.title:
+                return 1
+            order = ['Windows', 'Screenshots & clipboard', 'Workspaces', 'System']
+            return 2 + order.index(rw.category) if rw.category in order else 9
+        rows = [rw for rw in self.rice.rows if len(rw.binds) == 1 and not rw.binds[0].opts.get('mouse')
+                and rw.mods and len(rw.mods) <= 2 and rank(rw) < 9]
+        rows = [rw for rw in rows if not (rw.category == 'System' and 'Lock' not in rw.title)]
+        rows.sort(key=rank)
+        return rows[:12]
+
+    def glance(self):
+        r, h = self.rice, self.rice.hypr
+        g = h.get
+        out = []
+        layout = show(g('general.layout', 'dwindle'))
+        split = g('dwindle.force_split')
+        out.append(('Layout', f'{layout} tiling' + (', new windows open right or below' if split == 2 else '')))
+        gaps_out = g('general.gaps_out')
+        if isinstance(gaps_out, LuaTable):
+            vals = {k: show(v) for k, v in gaps_out.hash.items()}
+            common = max(set(vals.values()), key=list(vals.values()).count)
+            odd = [f'{v} at the {k}' + (', under the bar' if k == 'top' else '') for k, v in vals.items() if v != common]
+            gaps_text = f'{common} px to the screen edges' + (f' ({"; ".join(odd)})' if odd else '')
+        else:
+            gaps_text = f'{show(gaps_out)} px to the edges'
+        out.append(('Gaps', f'{show(g("general.gaps_in", 5))} px between windows, {gaps_text}'))
+        out.append(('Corners', f'{show(g("decoration.rounding", 0))} px'))
+        inactive = hypr_color(g('general.col.inactive_border'))
+        border = f'{show(g("general.border_size", 1))} px in the accent'
+        if inactive and inactive[1] < 0.02:
+            border += ', only on the focused window'
+        if any(isinstance(rl.table.get('match'), LuaTable) and rl.table.get('match').get('workspace') == 'w[tv1]'
+               and rl.table.get('border_size') == 0 for rl in h.rules if rl.kind == 'window'):
+            border += '; a window alone on its workspace has none'
+        out.append(('Border', border))
+        if g('decoration.blur.enabled'):
+            out.append(('Blur', f'size {show(g("decoration.blur.size", 8))}, {show(g("decoration.blur.passes", 1))} passes'
+                        + (', popups too' if g('decoration.blur.popups') else '')))
+        glass = re.search(r'--window-bg-color\s*:\s*rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*([\d.]+)\s*\)', read_text(cfg('gtk-4.0', 'gtk.css')) or '')
+        if glass:
+            opacity = r.kitty.get('background_opacity', '?')
+            out.append(('Glass', f'black at {round(float(glass.group(1)) * 100)} % over the blur (GTK; kitty {opacity}; bar; rofi)'))
+        fonts = []
+        m = re.search(r'gtk-font-name\s*=\s*(.+)', read_text(cfg('gtk-3.0', 'settings.ini')) or '')
+        if m:
+            fonts.append(f'{m.group(1).strip()} for apps')
+        if r.kitty.get('font_family'):
+            fonts.append(f'{r.kitty["font_family"]} in the terminal')
+        if fonts:
+            out.append(('Fonts', ', '.join(fonts)))
+        if g('input.kb_layout'):
+            out.append(('Keyboard', show(g('input.kb_layout'))))
+        for mon, _, _ in h.monitors[:2]:
+            mode = show(mon.get('mode', ''))
+            mm = re.match(r'(\d+)x(\d+)@([\d.]+)', mode)
+            out.append(('Monitor', f'{show(mon.get("output", ""))}  {mm.group(1)} × {mm.group(2)} at {mm.group(3)} Hz' if mm else mode))
+        tempo = h.locals.get('tempo')
+        win = next((a for a in h.animations if a[0].get('leaf') == 'windows'), None)
+        if win and is_num(win[0].get('speed')):
+            out.append(('Animations', f'windows slide in {round(win[0].get("speed") * 100)} ms'
+                        + (f' (tempo {fmt_num(tempo)})' if is_num(tempo) else '')))
+        return out
+
+    # ---------------------------------------------------------------- keybinds
+    def page_keybinds(self):
+        r, h = self.rice, self.rice.hypr
+        mod = h.locals.get('mod')
+        files = sorted({os.path.basename(b.path) for b in h.binds if not b.disabled})
+        col = self.page('keybinds', 'Keybinds',
+                        f'{len([b for b in h.binds if not b.disabled])} binds from {", ".join(files)}'
+                        + (f'. The mod key is {MOD_NAMES.get(str(mod).upper(), mod)}' if isinstance(mod, str) else '')
+                        + '. Bound keys are filled in the accent; click one to jump to it.')
+        self.kb_map = {}
+        for row in r.rows:
+            for b in row.binds:
+                self.kb_map.setdefault((b.mods, b.key.lower()), row)
+
+        modes = {}
+        for row in r.rows:
+            for b in row.binds:
+                modes[b.mods] = modes.get(b.mods, 0) + 1
+        mode_list = sorted(modes, key=lambda m: (m != ('Super',), -modes[m]))[:5]
+        if self.kb_mode not in mode_list and mode_list:
+            self.kb_mode = mode_list[0]
+        seg = B(False, 2, 'ro-seg')
+        first = None
+        for m in mode_list:
+            btn = Gtk.ToggleButton(label=' + '.join(m) or 'No modifier')
+            if first:
+                btn.set_group(first)
+            else:
+                first = btn
+            btn.set_active(m == self.kb_mode)
+            btn.connect('toggled', lambda b, mm=m: b.get_active() and self.set_kb_mode(mm))
+            seg.append(btn)
+        card = self.section(col, 'Keyboard', aside=seg)
+        card.append(self.keyboard())
+        self.free_label = L('', 'ro-dim', 'ro-small', wrap=True)
+        self.free_label.set_margin_start(12)
+        self.free_label.set_margin_bottom(8)
+        card.append(self.free_label)
+        self.update_keyboard()
+
+        for cat in CATEGORIES:
+            rows = [rw for rw in r.rows if rw.category == cat]
+            if not rows:
+                continue
+            card = self.section(col, cat)
+            for rw in rows:
+                self.bind_row(card, rw)
+        if r.disabled_rows:
+            card = self.section(col, 'Commented out')
+            for rw in r.disabled_rows:
+                self.bind_row(card, rw, dim=True)
+
+    def bind_row(self, card, rw, dim=False):
+        b = rw.binds[0]
+        mono = rw.command if ' ' in rw.command.strip() and rw.category != 'Media' else ''
+        widget = self.row(card, 'keybinds', rw.title, text=rw.text, mono=mono,
+                          note=rw.note, keys=rw.keys, mods=rw.mods, tags=rw.flags + (['not active'] if dim else []),
+                          source=(b.path, b.line), search=rw.search_keys + ' ' + rw.category, dim=dim)
+        if not dim:
+            self.bind_anchor[id(rw)] = widget
+            for x in rw.binds:
+                self.bind_anchor[(x.mods, x.key.lower())] = widget
+
+    def keyboard(self):
+        wrap = B(False, 18, halign=Gtk.Align.CENTER)
+        wrap.set_margin_top(12)
+        wrap.set_margin_bottom(8)
+        self.kb_keys = []
+
+        def key_button(label, kid, units=1.0):
+            btn = Gtk.Button(label=label)
+            btn.add_css_class('ro-key')
+            btn.set_size_request(round(units * KEY_U + (units - 1) * KEY_GAP), KEY_H)
+            btn.connect('clicked', lambda *_: self.on_key(kid))
+            self.kb_keys.append((btn, kid))
+            return btn
+
+        main = B(True, KEY_GAP)
+        for kb_row in KB_ROWS:
+            line = B(False, KEY_GAP)
+            for k in kb_row:
+                line.append(key_button(k[0], k[1], k[2] if len(k) > 2 else 1.0))
+            main.append(line)
+        wrap.append(main)
+        cluster = B(True, KEY_GAP)
+        for kb_row in KB_CLUSTER:
+            line = B(False, KEY_GAP)
+            for k in kb_row:
+                if k is None:
+                    spacer = Gtk.Box()
+                    spacer.set_size_request(KEY_U, KEY_H)
+                    line.append(spacer)
+                else:
+                    line.append(key_button(k[0], k[1]))
+            cluster.append(line)
+        wrap.append(cluster)
+        return wrap
+
+    def set_kb_mode(self, mode):
+        self.kb_mode = mode
+        self.update_keyboard()
+
+    def update_keyboard(self):
+        mode = self.kb_mode
+        for btn, kid in self.kb_keys:
+            for c in ('ro-bound', 'ro-held'):
+                btn.remove_css_class(c)
+            if kid.startswith('@'):
+                if kid[1:] in mode:
+                    btn.add_css_class('ro-held')
+                btn.set_tooltip_text(None)
+                continue
+            row = self.kb_map.get((mode, kid.lower()))
+            if row:
+                btn.add_css_class('ro-bound')
+                btn.set_tooltip_text(row.title + (f' — {row.text}' if row.text else ''))
+            else:
+                btn.set_tooltip_text(None)
+        free = [c.upper() for c in 'abcdefghijklmnopqrstuvwxyz0123456789' if (mode, c) not in self.kb_map]
+        name = ' + '.join(mode) or 'no modifier'
+        self.free_label.set_label(f'Still free with {name}:   ' + '  '.join(free) if free else f'Every letter and number is taken with {name}.')
+
+    def on_key(self, kid):
+        if kid.startswith('@'):
+            return
+        widget = self.bind_anchor.get((self.kb_mode, kid.lower()))
+        if widget:
+            self.scroll_to('keybinds', widget)
+
+    # ---------------------------------------------------------------- accent
+    def page_accent(self):
+        r = self.rice
+        col = self.page('accent', 'Accent color',
+                        'matugen takes one color from the wallpaper and writes it into every app listed below. '
+                        'Text, icons, the focused border and selections all use it.')
+        post = r.waypaper.get('post_command', '')
+        progs = [os.path.basename(p) for p in programs_in(post)]
+        pick = (', takes the most dominant color' if r.color_index == '0'
+                else f', takes color no. {r.color_index}' if r.color_index else '')
+        steps = [
+            ('\uf03e', 'Waypaper', 'you pick a wallpaper'),
+            ('\uf0e7', 'post_command', ' then '.join(progs) if progs else 'runs after every change'),
+            ('\uf1fc', 'matugen', (r.scheme or 'default scheme') + pick),
+            ('\uf15c', f'{len(r.templates)} templates', 'get the color filled in and are written as colors files'),
+            ('\uf021', f'{sum(bool(t.hook) for t in r.templates)} reloads', 'those apps switch at once, the rest on their next start'),
+        ]
+        card = self.section(col, 'What happens when the wallpaper changes', card=False)
+        flow = B(False, 6)
+        for i, (icon, title, text) in enumerate(steps):
+            if i:
+                arrow = L('\uf054', 'ro-icon', 'ro-faint')
+                arrow.set_valign(Gtk.Align.CENTER)
+                flow.append(arrow)
+            step = B(True, 4, 'ro-step', hexpand=True)
+            step.set_size_request(120, -1)
+            step.append(L(icon, 'ro-icon', 'ro-stepicon'))
+            step.append(L(title, 'ro-h2', wrap=True))
+            step.append(L(text, 'ro-dim', 'ro-small', wrap=True))
+            flow.append(step)
+        card.append(flow)
+        if post:
+            cmd = B(True, 4, 'ro-inner')
+            cmd.append(L('post_command in ~/.config/waypaper/config.ini', 'ro-caption'))
+            cmd.append(L(post, 'ro-mono', wrap=True, select=True))
+            card.append(cmd)
+            self.index('accent', 'Waypaper post_command', post, cmd)
+
+        card = self.section(col, 'Right now', card=False)
+        now = B(False, 18, 'ro-card', 'ro-pad')
+        now.append(self.swatch(r.accent, 56, square=True))
+        info = B(True, 6, hexpand=True)
+        info.append(L(f'{r.accent}  ·  text on it {r.on_accent}', 'ro-hex', 'ro-small-hex', select=True))
+        schemes = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=8, column_spacing=6, row_spacing=6)
+        for name, desc in MATUGEN_SCHEMES:
+            chip = L(name.replace('scheme-', ''), 'ro-chip', tooltip=desc)
+            if name == r.scheme:
+                chip.add_css_class('ro-on')
+            schemes.append(chip)
+        info.append(schemes)
+        info.append(L('To switch the scheme, change "-t scheme-…" in that post_command and set the wallpaper again.',
+                      'ro-faint', 'ro-small', wrap=True))
+        now.append(info)
+        card.append(now)
+        self.index('accent', 'Scheme ' + (r.scheme or ''), ' '.join(n for n, _ in MATUGEN_SCHEMES), now)
+
+        ok = sum(t.state == 'ok' for t in r.templates)
+        card = self.section(col, f'Apps that follow it  ·  {ok} of {len(r.templates)} in sync')
+        for t in r.templates:
+            state = {'ok': 'uses the current accent', 'missing': 'not made yet', 'differs': f'still {t.found}'}[t.state]
+            hook = f'reload: {t.hook}' if t.hook else 'no reload command: the app reads it when it starts'
+            self.row(card, 'accent', PRETTY_TEMPLATE.get(t.name, t.name),
+                     text=f'{tilde(t.input).replace("~/.config/matugen/", "")}  →  {tilde(t.output)}',
+                     mono=hook, tags=[state], status=t.state == 'ok', swatch=t.found or None,
+                     source=(t.output, 0) if t.state != 'missing' else (t.input, 0), search=t.name)
+
+    # ---------------------------------------------------------------- windows
+    def page_windows(self):
+        h = self.rice.hypr
+        main = h.main_path
+        g = h.get
+        intro = []
+        if g('dwindle.force_split') == 2:
+            intro.append('Dwindle tiling: new windows always open to the right or below.')
+        inactive = hypr_color(g('general.col.inactive_border'))
+        if inactive and inactive[1] < 0.02:
+            intro.append(f'Only the focused window has a border ({show(g("general.border_size", 1))} px, accent).')
+        if g('decoration.rounding'):
+            intro.append(f'{show(g("decoration.rounding"))} px corners, blur behind everything transparent.')
+        col = self.page('windows', 'Windows', ' '.join(intro) or 'How Hyprland lays out and draws windows.')
+
+        mine = [s for s in h.settings.values() if s.path == main]
+        for prefix, title in SETTING_GROUPS:
+            group = [s for s in mine if (s.key.split('.')[0] == prefix) or
+                     (prefix == '' and s.key.split('.')[0] not in [p for p, _ in SETTING_GROUPS])]
+            if group:
+                self.settings_rows(self.section(col, title), 'windows', group)
+
+        rules = [rl for rl in h.rules if rl.path == main and rl.kind in ('window', 'workspace')]
+        if rules:
+            card = self.section(col, 'Window rules')
+            for rl in rules:
+                self.rule_row(card, 'windows', rl)
+        layers = [rl for rl in h.rules if rl.kind == 'layer']
+        if layers:
+            card = self.section(col, 'Blurred layers (bar, launcher, pop-ups)')
+            for rl in layers:
+                match = rl.table.get('match')
+                ns = show(match.get('namespace')) if isinstance(match, LuaTable) else '?'
+                conds, effects = self.describe_rule(rl)
+                self.row(card, 'windows', ns, text=', '.join(effects).capitalize(), source=(rl.path, rl.line),
+                         search='layer rule ' + show(rl.table))
+        if h.animations:
+            tempo = h.locals.get('tempo')
+            card = self.section(col, 'Animations' + (f'  ·  tempo {fmt_num(tempo)}' if is_num(tempo) else ''))
+            if is_num(tempo):
+                self.row(card, 'windows', f'tempo = {fmt_num(tempo)}', text='every speed below is divided by it; higher = faster',
+                         icon='\uf017', search='tempo speed')
+            for t, path, line in h.animations:
+                speed = t.get('speed')
+                ms = f'{round(speed * 100)} ms' if is_num(speed) else show(speed)
+                bits = [show(t.get('style'))] if t.get('style') else []
+                bits.append(f'curve {show(t.get("bezier"))}' if t.get('bezier') else '')
+                leaf = show(t.get('leaf'))
+                self.row(card, 'windows', ANIM_NAMES.get(leaf, leaf), text=' · '.join(b for b in bits if b),
+                         value=ms if t.get('enabled') is not False else 'off', source=(path, line), search='animation ' + leaf)
+        if h.monitors:
+            card = self.section(col, 'Monitor')
+            for mon, path, line in h.monitors:
+                self.row(card, 'windows', show(mon.get('output', 'monitor')),
+                         text=f'position {show(mon.get("position", "auto"))}, scale {show(mon.get("scale", "auto"))}',
+                         value=show(mon.get('mode', '')), source=(path, line), search='monitor resolution refresh')
+
+    # ---------------------------------------------------------------- bar
+    def page_bar(self):
+        r = self.rice
+        wb = r.waybar or {}
+        style = read_text(cfg('waybar', 'style.css')) or ''
+        radius = self.bar_radius()
+        bg = self.box_alpha(style)
+        intro = f'Waybar at the {wb.get("position", "top")}, {wb.get("height", "?")} px high'
+        if wb.get('margin-top') is not None:
+            intro += f', {wb.get("margin-top")} px from the edge'
+        intro += '.'
+        if bg is not None:
+            intro += f' Every module sits in its own black box ({round(bg * 100)} %) with {radius} px corners'
+            intro += ', text and icons in the accent.' if '@accent' in style else '.'
+        col = self.page('bar', 'Bar', intro if wb else 'No Waybar config found.')
+        if not wb:
+            return
+
+        mock = B(False, 0, 'ro-barmock')
+        sides = {}
+        for side, align in (('modules-left', Gtk.Align.START), ('modules-center', Gtk.Align.CENTER), ('modules-right', Gtk.Align.END)):
+            box = B(False, 5, hexpand=True, halign=align)
+            sides[side] = box
+            mock.append(box)
+        for side, name in self.bar_modules():
+            pill = self.bar_pill(name)
+            pill.set_tooltip_text(name)
+            sides[side].append(pill)
+        col.append(mock)
+        self.index('bar', 'Bar preview', 'waybar mock preview', mock)
+
+        for side, title in (('modules-left', 'Left'), ('modules-center', 'Center'), ('modules-right', 'Right')):
+            mods = wb.get(side) or []
+            if not mods:
+                continue
+            card = self.section(col, title)
+            for name in mods:
+                conf = wb.get(name) if isinstance(wb.get(name), dict) else {}
+                base = name.split('#')[0]
+                label, desc = MODULE_INFO.get(base, (base.split('/')[-1].replace('-', ' ').capitalize(), ''))
+                if base == 'clock':
+                    fmt = conf.get('format', '')
+                    desc = ', '.join(x for x, code in (('weekday', '%a'), ('date', '%d'), ('time', '%H')) if code in fmt) or 'time'
+                if base.startswith('group/'):
+                    inner = ', '.join(conf.get('modules') or [])
+                    desc = (desc + ' ' if desc else '') + f'group of {inner}' + ('; slides open on hover' if conf.get('drawer') is not None else '')
+                bits = []
+                click = conf.get('on-click')
+                if isinstance(click, str):
+                    if click == 'activate':
+                        bits.append('click: go to that workspace')
+                    else:
+                        what = describe_command(click)[0]
+                        bits.append(f'click: {what[:1].lower()}{what[1:]}')
+                if conf.get('interval'):
+                    bits.append(f'updates every {conf["interval"]} s')
+                if conf.get('max-length'):
+                    bits.append(f'max {conf["max-length"]} characters')
+                self.row(card, 'bar', label, text='; '.join(x for x in [desc] + bits if x),
+                         mono=click if isinstance(click, str) and click != 'activate' else '',
+                         value=self.bar_pill(name), search=name)
+        card = self.section(col, 'Bar settings')
+        for key, title in (('layer', 'Layer'), ('position', 'Position'), ('height', 'Height'), ('spacing', 'Space between modules'),
+                           ('margin-top', 'Margin top'), ('margin-left', 'Margin left'), ('margin-right', 'Margin right')):
+            if key in wb:
+                v = wb[key]
+                self.row(card, 'bar', title, value=f'{v} px' if isinstance(v, int) else str(v), search=f'waybar {key}')
+        self.row(card, 'bar', 'Config file', mono=tilde(r.waybar_path), source=(r.waybar_path, 0), search='waybar config')
+
+    # ---------------------------------------------------------------- launcher
+    def page_launcher(self):
+        r = self.rice
+        rf, star = r.rofi, r.rofi.get('*', {})
+        win, lv = rf.get('window', {}), rf.get('listview', {})
+        el, icon = rf.get('element', {}), rf.get('element-icon', {})
+        conf, sel = rf.get('configuration', {}), rf.get('element selected.normal', {})
+        launch = [rw for rw in r.rows if 'rofi' in rw.command]
+        keys = ', '.join(rw.key_text for rw in launch if 'drun' in rw.command)
+        col = self.page('launcher', 'Launcher',
+                        f'rofi{" on " + keys if keys else ""}: {win.get("width", "?")} wide, {lv.get("lines", "?")} rows, '
+                        f'the selected row in the accent with {self.num(sel.get("border-radius"), 0)} px corners.' if rf else 'No rofi config found.')
+        if not rf:
+            return
+        wrap = B(False, 20)
+        mock = B(True, 3, 'ro-rofi')
+        mock.set_size_request(min(420, int(self.num(win.get('width'), 420).split('.')[0])), -1)
+        mock.set_valign(Gtk.Align.START)
+        mock.append(L(unquote(rf.get('entry', {}).get('placeholder', '"Type to filter"')), 'ro-faint'))
+        gap = Gtk.Box()
+        gap.set_size_request(-1, 10)
+        mock.append(gap)
+        size = int(float(self.num(icon.get('size'), 28)))
+        for i, (name, ic) in enumerate(desktop_apps()):
+            row = B(False, 10, 'ro-rofi-row')
+            if i == 0:
+                row.add_css_class('ro-sel')
+            if ic:
+                img = Gtk.Image.new_from_file(ic) if ic.startswith('/') else Gtk.Image.new_from_icon_name(ic)
+                img.set_pixel_size(size)
+                row.append(img)
+            row.append(L(name, ellipsize=True))
+            mock.append(row)
+        wrap.append(mock)
+        colors = B(True, 2, 'ro-card', hexpand=True)
+        colors.set_valign(Gtk.Align.START)
+        for title, key in (('Text', 'normal-foreground'), ('Selected row', 'selected-normal-background'),
+                           ('Text in the selected row', 'selected-normal-foreground'), ('Window', 'background')):
+            val = rasi_resolve(star.get(key, ''), star)
+            c = rasi_color(val)
+            value = B(False, 8)
+            if c:
+                value.append(self.swatch(f'rgba({c[0][1:]}{round(c[1] * 255):02x})'))
+            value.append(L(c[0] + (f' · {round(c[1] * 100)} %' if c and c[1] < 0.99 else '') if c else val, 'ro-value'))
+            self.row(colors, 'launcher', title, value=value, search=f'rofi color {key}')
+        wrap.append(colors)
+        col.append(wrap)
+
+        card = self.section(col, 'Layout')
+        facts = [
+            ('Width', win.get('width'), 'window width'), ('Rows', lv.get('lines'), 'apps visible at once'),
+            ('Space between rows', lv.get('spacing'), ''), ('Row padding', el.get('padding'), 'top/bottom, left/right'),
+            ('Icon size', icon.get('size'), ''), ('Corners', win.get('border-radius'), 'window'),
+            ('Selection corners', sel.get('border-radius'), ''), ('Window padding', win.get('padding'), ''),
+            ('Scrollbar', lv.get('scrollbar'), ''), ('Border', win.get('border'), '0 = none'),
+        ]
+        for title, value, text in facts:
+            if value is not None:
+                self.row(card, 'launcher', title, text=text, value=unquote(value), search='rofi')
+        card = self.section(col, 'Behaviour')
+        for title, key, text in (('Font', 'font', ''), ('Shows', 'drun-display-format', '{name} = only the app name'),
+                                 ('Icons', 'show-icons', ''), ('Terminal for terminal apps', 'terminal', ''),
+                                 ('Drawn on layer', 'wayland-layer', 'overlay = above everything, even fullscreen')):
+            if key in conf:
+                self.row(card, 'launcher', title, text=text, value=unquote(conf[key]), search=f'rofi {key}')
+        if launch or (r.waybar or {}).get('custom/logo', {}).get('on-click', '').startswith('rofi'):
+            card = self.section(col, 'Opens with')
+            for rw in launch:
+                self.row(card, 'launcher', rw.title, mono=rw.command, keys=rw.keys, mods=rw.mods,
+                         source=(rw.binds[0].path, rw.binds[0].line), search='rofi ' + rw.search_keys)
+            logo = (r.waybar or {}).get('custom/logo', {})
+            if str(logo.get('on-click', '')).startswith('rofi'):
+                self.row(card, 'launcher', 'Click the logo in the bar', mono=logo['on-click'], icon='\uf303', search='rofi waybar logo')
+        card = self.section(col, 'Files')
+        for p in r.rofi_files:
+            self.row(card, 'launcher', tilde(p), source=(p, 0), search='rofi rasi')
+
+    # ---------------------------------------------------------------- terminal
+    def page_terminal(self):
+        r = self.rice
+        k = r.kitty
+        col = self.page('terminal', 'Terminal',
+                        f'kitty with {k.get("font_family", "its default font")}, {k.get("background_opacity", "1")} opacity'
+                        f' and {k.get("window_padding_width", "0")} pt padding. Text follows the accent through colors.conf; '
+                        'the prompt and fastfetch use terminal color 15, which is the accent too.')
+        prompt = self.prompt_preview()
+        if prompt:
+            term = B(True, 0, 'ro-term')
+            term.append(L('\n'.join(prompt), 'ro-code', 'ro-prompt'))
+            col.append(term)
+            self.index('terminal', 'Prompt preview (starship)', 'starship prompt', term)
+
+        card = self.section(col, 'kitty')
+        info = {
+            'font_family': ('Font', ''), 'background_opacity': ('Background opacity', 'the rest is glass from Hyprland\'s blur'),
+            'window_padding_width': ('Padding', 'in pt, inside the window'), 'cursor_shape': ('Cursor', ''),
+            'cursor_trail': ('Cursor trail', 'the cursor leaves a short trail when it jumps'),
+            'cursor_blink_interval': ('Cursor blink', '0 = no blinking'),
+            'sync_to_monitor': ('Sync to monitor', 'no = draws as fast as possible'),
+            'confirm_os_window_close': ('Ask before closing', '0 = never ask'),
+            'click_interval': ('Double-click time', 'seconds'),
+        }
+        for key, value in k.items():
+            if key in ('foreground', 'background') or re.fullmatch(r'color\d+', key):
+                continue
+            title, text = info.get(key, (key.replace('_', ' ').capitalize(), ''))
+            self.row(card, 'terminal', title, text=text, value=value, search=f'kitty {key}')
+        colors = [(key, v) for key, v in k.items() if key in ('foreground', 'background') or re.fullmatch(r'color\d+', key)]
+        if colors:
+            card = self.section(col, 'kitty colors (from matugen)')
+            for key, v in colors:
+                hint = {'foreground': 'normal text', 'color7': 'what apps ask for as "white"',
+                        'color15': 'bright white: starship, fastfetch'}.get(key, '')
+                self.row(card, 'terminal', key, text=hint, swatch=v if HEX6.fullmatch(v) else None, value=v, search=f'kitty color {key}')
+        st = r.starship
+        if st:
+            card = self.section(col, 'Prompt (starship)')
+            palette = (st.get('palettes') or {}).get(st.get('palette', ''), {})
+            for name, v in palette.items():
+                self.row(card, 'terminal', f'palette: {name}', text='terminal color ' + str(v) + (' = the accent' if str(v) in ('7', '15') else ''),
+                         value=str(v), search='starship palette')
+            directory = st.get('directory') or {}
+            if directory.get('truncation_length'):
+                self.row(card, 'terminal', 'Path length', text='folders shown before it gets shortened',
+                         value=str(directory['truncation_length']), search='starship directory')
+            self.row(card, 'terminal', 'Config file', mono='~/.config/starship.toml', source=(cfg('starship.toml'), 0), search='starship')
+        ff = self.fastfetch_info()
+        if ff:
+            card = self.section(col, 'fastfetch')
+            for title, text, value in ff:
+                self.row(card, 'terminal', title, text=text, value=value, search='fastfetch')
+        dfetch = next((s for s in r.other_scripts + r.scripts if s.name == 'dfetch'), None)
+        if dfetch:
+            self.row(card if ff else self.section(col, 'Commands'), 'terminal', 'dfetch', text=dfetch.description,
+                     mono='just type: dfetch', source=(dfetch.path, 0), search='dfetch fastfetch command')
+
+    def prompt_preview(self):
+        st = self.rice.starship
+        fmt = st.get('format')
+        if not isinstance(fmt, str):
+            return None
+        os_sym = ((st.get('os') or {}).get('symbols') or {}).get('Arch', '')
+        home = (st.get('directory') or {}).get('home_symbol', '~')
+        text = re.sub(r'\[([^\]]*)\]\([^)]*\)', r'\1', fmt)
+        text = text.replace('$os', f'{os_sym} ' if os_sym else '').replace('$directory', f'{home}/Projects')
+        text = re.sub(r'\$[\w.]+', '', text)
+        lines = [line.rstrip() for line in text.strip('\n').split('\n')]
+        lines[-1] += ' ▏'
+        return lines
+
+    def fastfetch_info(self):
+        text = read_text(cfg('fastfetch', 'config.jsonc'))
+        if not text:
+            return []
+        try:
+            data = parse_jsonc(text)
+        except ValueError:
+            return []
+        logo = data.get('logo') or {}
+        out = []
+        if isinstance(logo, dict) and logo.get('source'):
+            out.append(('Logo', f'{logo.get("type", "auto")} logo', os.path.basename(logo['source'])))
+            if logo.get('width'):
+                out.append(('Logo size', 'in terminal cells', f'{logo.get("width")} × {logo.get("height", "?")}'))
+        hooks = [t for t in self.rice.templates if t.name == 'fastfetch']
+        if hooks:
+            out.append(('Logo color', 'matugen paints the logo in the accent', os.path.basename(hooks[0].output)))
+        mods = data.get('modules') or []
+        if mods:
+            out.append(('Lines', 'modules fastfetch prints', str(len(mods))))
+        return out
+
+    # ---------------------------------------------------------------- lock screen
+    def page_lock(self):
+        r = self.rice
+        blocks = r.hyprlock
+        bg = next((b for b in blocks if b['_name'] == 'background'), {})
+        lock_keys = [rw for rw in r.rows if 'hyprlock' in rw.command]
+        col = self.page('lock', 'Lock screen',
+                        f'hyprlock{" on " + lock_keys[0].key_text if lock_keys else ""}: the current wallpaper, blurred'
+                        f'{" and darkened" if bg.get("brightness") else ""}, with clock, date, your picture and a glass password field.'
+                        if blocks else 'No hyprlock.conf found.')
+        if not blocks:
+            return
+        col.append(self.lock_preview(blocks))
+        hl_path = cfg('hypr', 'hyprlock.conf')
+        card = self.section(col, 'Background')
+        for key, title, text in (('path', 'Picture', 'the same copy the login screen uses'), ('blur_passes', 'Blur passes', ''),
+                                 ('blur_size', 'Blur size', ''), ('brightness', 'Brightness', '1 = unchanged')):
+            if key in bg:
+                self.row(card, 'lock', title, text=text, value=bg[key], source=(hl_path, bg['_lines'].get(key, 0)), search='hyprlock background')
+        card = self.section(col, 'Elements')
+        for b in blocks:
+            if b['_name'] not in ('label', 'image', 'input-field'):
+                continue
+            text = b.get('text') or b.get('path') or ''
+            what = {'input-field': 'Password field', 'image': 'Picture'}.get(b['_name'], 'Text')
+            if '$TIME' in text:
+                what = 'Clock'
+            elif 'date' in text:
+                what = 'Date'
+            elif '$DESC' in text or '$USER' in text:
+                what = 'Name'
+            bits = []
+            for key in ('font_family', 'font_size', 'size', 'rounding', 'inner_color', 'position'):
+                if key in b:
+                    bits.append(f'{key.replace("_", " ")} {b[key]}')
+            self.row(card, 'lock', what, text=', '.join(bits), mono=re.sub(r'<[^>]+>', '', text)[:90],
+                     source=(hl_path, b['_line']), search='hyprlock ' + b['_name'])
+        general = next((b for b in blocks if b['_name'] == 'general'), {})
+        if general:
+            card = self.section(col, 'Behaviour')
+            for key, v in general.items():
+                if not key.startswith('_'):
+                    text = {'ignore_empty_input': 'Enter without a password doesn\'t count as a wrong try'}.get(key, '')
+                    self.row(card, 'lock', key.replace('_', ' ').capitalize(), text=text, value=v,
+                             source=(hl_path, general['_lines'].get(key, 0)), search='hyprlock')
+        if lock_keys:
+            card = self.section(col, 'Opens with')
+            for rw in lock_keys:
+                self.row(card, 'lock', rw.title, text=rw.text, keys=rw.keys, mods=rw.mods, mono=rw.command,
+                         source=(rw.binds[0].path, rw.binds[0].line), search='lock')
+
+    def lock_preview(self, blocks):
+        mon = self.rice.hypr.monitors[0][0] if self.rice.hypr.monitors else None
+        mm = re.match(r'(\d+)x(\d+)', show(mon.get('mode', ''))) if mon else None
+        sw, sh = (int(mm.group(1)), int(mm.group(2))) if mm else (2560, 1440)
+        width = 640
+        scale = width / sw
+        height = round(sh * scale)
+        bg = next((b for b in blocks if b['_name'] == 'background'), {})
+        path = expand(bg.get('path', '')) if bg.get('path') not in (None, 'screenshot') else ''
+        if not file_info(path):
+            path = self.rice.wallpaper
+        over = Gtk.Overlay()
+        over.set_halign(Gtk.Align.START)
+        base = self.picture(path, width, height, blur=True)
+        over.set_child(base)
+        try:
+            dim = 1 - float(bg.get('brightness', 1))
+        except ValueError:
+            dim = 0
+        shade = Gtk.Box()
+        shade.add_css_class('ro-media')
+        shade.add_css_class(self.dyn_class(f'background-color: rgba(0, 0, 0, {max(0.0, min(1.0, dim)):g});'))
+        over.add_overlay(shade)
+        for b in blocks:
+            if b['_name'] not in ('label', 'image', 'input-field'):
+                continue
+            pos = [float(x) for x in re.findall(r'-?[\d.]+', b.get('position', '0, 0'))[:2]] or [0, 0]
+            dy = (pos[1] if len(pos) > 1 else 0) * scale
+            if b['_name'] == 'label':
+                text = b.get('text', '')
+                if '$TIME' in text:
+                    text = time.strftime('%H:%M')
+                elif 'date' in text:
+                    m = re.search(r'\+"([^"]+)"', text)
+                    text = time.strftime(m.group(1)) if m else time.strftime('%A')
+                text = text.replace('$DESC', self.rice.user).replace('$USER', os.environ.get('USER', ''))
+                text = re.sub(r'<[^>]+>', '', text)
+                size = float(self.num(b.get('font_size'), 16)) * scale * 1.33
+                color = rasi_color(b.get('color', 'rgba(255, 255, 255, 1)')) or ('#ffffff', 1)
+                w = L(text, *(('ro-lockclock',) if 'Light' in b.get('font_family', '') else ()), xalign=0.5)
+                w.add_css_class(self.dyn_class(f'font-size: {size:.1f}px; color: {rgba(color[0], color[1])};'))
+            elif b['_name'] == 'image':
+                s = round(float(self.num(b.get('size'), 96)) * scale)
+                w = self.picture(expand(b.get('path', '')), s, s, round_=b.get('rounding', '').strip() == '-1')
+            else:
+                dims = [float(x) for x in re.findall(r'[\d.]+', b.get('size', '300, 40'))[:2]]
+                w = Gtk.Box()
+                w.set_size_request(round(dims[0] * scale), round(dims[1] * scale))
+                inner = rasi_color(b.get('inner_color', 'rgba(0, 0, 0, 0.2)')) or ('#000000', 0.2)
+                w.add_css_class('ro-lockfield')
+                radius = max(0.0, float(self.num(b.get('rounding'), 10)) * scale)
+                w.add_css_class(self.dyn_class(f'background-color: {rgba(inner[0], inner[1])}; border-radius: {radius:.1f}px;'))
+            w.set_halign(Gtk.Align.CENTER)
+            w.set_valign(Gtk.Align.CENTER)
+            if dy > 0:
+                w.set_margin_bottom(round(2 * dy))
+            elif dy < 0:
+                w.set_margin_top(round(-2 * dy))
+            over.add_overlay(w)
+        self.index('lock', 'Lock screen preview', 'hyprlock preview', over)
+        return over
+
+    # ---------------------------------------------------------------- notifications
+    def page_notify(self):
+        r = self.rice
+        sn, osd, v = r.swaync, r.swayosd, r.swaync_vars
+        col = self.page('notify', 'Notifications',
+                        'swaync shows notifications and the notification center; swayosd shows the volume pop-up. '
+                        'Both are black glass with the accent for text.')
+        if sn:
+            card = self.section(col, 'Notification center (swaync)')
+            pos = ' '.join(str(sn.get(k, '')) for k in ('positionY', 'positionX')).strip()
+            facts = [('Position', 'on the screen', pos),
+                     ('Distance to the edges', 'top, right',
+                      ', '.join(f'{sn[k]} px' for k in ('control-center-margin-top', 'control-center-margin-right') if k in sn)),
+                     ('Width', '', f'{sn["control-center-width"]} px' if 'control-center-width' in sn else ''),
+                     ('Height', '', 'only as tall as its content' if sn.get('control-center-height') == -1
+                      else f'{sn.get("control-center-height", "")} px'),
+                     ('Fit to screen', '', 'no' if sn.get('fit-to-screen') is False else 'yes' if sn.get('fit-to-screen') else '')]
+            for title, text, value in facts:
+                if value:
+                    self.row(card, 'notify', title, text=text, value=value, search='swaync')
+        if v:
+            card = self.section(col, 'Notification look (swaync style.css)')
+            for key, title in (('--noti-bg', 'Background'), ('--noti-bg-alpha', 'Background opacity'), ('--cc-bg', 'Center background'),
+                               ('--border-radius', 'Corners'), ('--noti-border-color', 'Border'), ('--noti-bg-hover', 'Hover'),
+                               ('--font-size-body', 'Text size'), ('--text-color', 'Text color')):
+                if key in v:
+                    val = v[key]
+                    sw = val if hypr_color(val) else (f'rgb({val})' if re.fullmatch(r'[\d\s,]+', val) else None)
+                    self.row(card, 'notify', title, value=val if key != '--noti-border-color' or val != 'transparent' else 'none',
+                             swatch=sw if sw and hypr_color(sw) else None, source=(cfg('swaync', 'style.css'), 0), search='swaync ' + key)
+        if osd:
+            card = self.section(col, 'Volume pop-up (swayosd)')
+            info = {'max_volume': ('Highest volume', '%'), 'show_percentage': ('Shows the number', ''),
+                    'duration': ('Visible for', 'ms'), 'top_margin': ('Height on the screen', '')}
+            for key, value in osd.items():
+                title, unit = info.get(key, (key.replace('_', ' ').capitalize(), ''))
+                if key == 'top_margin' and is_num(value):
+                    shown = f'{round(value * 100)} % down'
+                elif isinstance(value, bool):
+                    shown = 'yes' if value else 'no'
+                else:
+                    shown = f'{value} {unit}'.strip()
+                self.row(card, 'notify', title, value=shown, source=(cfg('swayosd', 'config.toml'), 0), search='swayosd ' + key)
+        related = [rw for rw in r.rows if 'swayosd' in rw.command or 'swaync' in rw.command]
+        if related:
+            card = self.section(col, 'Keys')
+            for rw in related:
+                self.row(card, 'notify', rw.title, text=rw.text, keys=rw.keys, mods=rw.mods, tags=rw.flags,
+                         source=(rw.binds[0].path, rw.binds[0].line), search=rw.search_keys)
+        bell = (r.waybar or {}).get('custom/notification-center', {})
+        if bell.get('on-click'):
+            card = self.section(col, 'In the bar')
+            self.row(card, 'notify', 'The bell on the right', text='opens and closes the notification center',
+                     mono=bell['on-click'], icon='\uf0f3', search='swaync bell')
+
+    # ---------------------------------------------------------------- gaming
+    def page_gaming(self):
+        r, h = self.rice, self.rice.hypr
+        perf = [p for p in h.files if os.path.basename(p) == 'performance.lua']
+        perf = perf[0] if perf else None
+        mh = r.mangohud
+        intro = []
+        if h.get('misc.vrr') == 2:
+            intro.append('G-Sync / VRR in fullscreen,')
+        if h.get('general.allow_tearing'):
+            intro.append('tearing allowed,')
+        if h.get('render.direct_scanout'):
+            intro.append('direct scanout,')
+        if mh.get('fps_limit'):
+            intro.append(f'MangoHud caps games at {mh["fps_limit"]} FPS,')
+        if any(hd.event == 'window.open' and any('gamemode' in c for c in hd.commands) for hd in h.handlers):
+            intro.append('and GameMode switches on by itself when a game opens.')
+        text = ' '.join(intro).rstrip(',')
+        col = self.page('gaming', 'Gaming', (text if text.endswith('.') else text + '.') if intro else 'Gaming settings.')
+        if perf:
+            group = [s for s in h.settings.values() if s.path == perf]
+            if group:
+                self.settings_rows(self.section(col, 'Latency, VRR, tearing'), 'gaming', group)
+            rules = [rl for rl in h.rules if rl.path == perf]
+            if rules:
+                card = self.section(col, 'Rules for games and videos')
+                for rl in rules:
+                    self.rule_row(card, 'gaming', rl)
+            handlers = [hd for hd in h.handlers if hd.path == perf]
+            envs = [e for e in h.env if e.path == perf]
+            if handlers or envs:
+                card = self.section(col, 'Automatic')
+                for hd in handlers:
+                    cmds = ', '.join(hd.commands)
+                    title = 'GameMode for every game' if 'gamemode' in cmds else f'When {hd.event.replace(".", " ")}s'
+                    text = ('when a game window opens (Steam game, cs2 or content type "game"), GameMode is asked to boost it'
+                            if 'gamemode' in cmds else hd.context)
+                    self.row(card, 'gaming', title, text=text, mono=cmds, source=(hd.path, hd.line), search='gamemode event handler')
+                for e in envs:
+                    self.row(card, 'gaming', f'{e.name} = {e.value}', text=clean_comment(e.note), source=(e.path, e.line), search='env ' + e.name)
+        if mh:
+            card = self.section(col, 'MangoHud')
+            vsync = {'0': 'adaptive', '1': 'off', '2': 'mailbox', '3': 'on'}
+            info = {
+                'fps_limit': ('FPS limit', 'every game, unless its own file says otherwise', lambda x: f'{x} FPS'),
+                'fps_limit_method': ('Limit method', 'late = lower input lag, early = smoother frame times', str),
+                'no_display': ('Hidden at start', 'show / hide with Right Shift + F12', lambda x: 'yes'),
+                'vsync': ('Vulkan vsync', '', lambda x: vsync.get(x, x)),
+                'gl_vsync': ('OpenGL vsync', '', lambda x: {'-1': 'adaptive', '0': 'off', '1': 'on'}.get(x, x)),
+                'round_corners': ('Corners', '', lambda x: f'{x} px'),
+                'background_alpha': ('Background', '', lambda x: f'{round(float(x) * 100)} % opaque' if re.fullmatch(r'[\d.]+', x) else x),
+            }
+            shows = [k for k, v in mh.items() if v == '' and k not in info]
+            for key, value in mh.items():
+                if key in info:
+                    title, text, f = info[key]
+                    self.row(card, 'gaming', title, text=text, value=f(value), source=(cfg('MangoHud', 'MangoHud.conf'), 0), search='mangohud ' + key)
+            if shows:
+                self.row(card, 'gaming', 'Shows', text=', '.join(s.replace('_', ' ') for s in shows), search='mangohud ' + ' '.join(shows))
+            for game in r.mangohud_games:
+                self.row(card, 'gaming', f'{game}.conf', text='own settings for this game', source=(cfg('MangoHud', f'{game}.conf'), 0),
+                         search='mangohud game ' + game)
+        tools = [rw for rw in r.rows if 'scanout' in rw.command]
+        if tools:
+            card = self.section(col, 'Keys')
+            for rw in tools:
+                self.row(card, 'gaming', rw.title, keys=rw.keys, mods=rw.mods, mono=rw.command,
+                         source=(rw.binds[0].path, rw.binds[0].line), search=rw.search_keys)
+
+    # ---------------------------------------------------------------- startup
+    def page_startup(self):
+        h = self.rice.hypr
+        starts = [e for e in h.execs if e.at_start]
+        col = self.page('startup', 'Startup', f'{len(starts)} programs start with Hyprland, in this order. '
+                        'Below: what runs on events, environment variables and small fixes.')
+        if starts:
+            card = self.section(col, 'At login')
+            for e in starts:
+                progs = programs_in(e.command)
+                missing = [p for p in progs if not find_program(p)]
+                self.row(card, 'startup', e.command, text=clean_comment(e.note), code=True,
+                         tags=[f'{tilde(expand(m)) if m.startswith("~") else m} not found' for m in missing],
+                         status=not missing, source=(e.path, e.line), search='autostart exec')
+        others = [hd for hd in h.handlers if hd.event != 'hyprland.start']
+        if others:
+            card = self.section(col, 'On events')
+            for hd in others:
+                what = {'window.open': 'When a window opens', 'window.close': 'When a window closes'}.get(hd.event, f'On {hd.event}')
+                self.row(card, 'startup', what, text=hd.context, mono=', '.join(hd.commands) or 'runs Lua code, no command',
+                         source=(hd.path, hd.line), search='event handler hl.on ' + hd.event)
+        envs = [e for e in h.env if not e.disabled]
+        if envs:
+            card = self.section(col, 'Environment variables (after the next login)')
+            for e in envs:
+                self.row(card, 'startup', e.name, text=clean_comment(e.note), value=e.value, source=(e.path, e.line), search='env', code=True)
+        sys_path = next((p for p in h.files if os.path.basename(p) == 'system.lua'), None)
+        fixes = [rl for rl in h.rules if rl.path == sys_path]
+        sets = [s for s in h.settings.values() if s.path == sys_path]
+        if fixes or sets:
+            card = self.section(col, 'Fixes')
+            for rl in fixes:
+                self.rule_row(card, 'startup', rl)
+            self.settings_rows(card, 'startup', sets)
+
+    # ---------------------------------------------------------------- scripts
+    def page_scripts(self):
+        r = self.rice
+        col = self.page('scripts', 'Scripts', 'Your own commands in ~/.local/bin. The first group is what the rice itself calls.')
+        if r.scripts:
+            card = self.section(col, 'Used by the rice')
+            for s in r.scripts:
+                self.row(card, 'scripts', s.name, text=s.description if s.exists else 'the file doesn\'t exist',
+                         tags=['used by ' + ', '.join(s.used_by)], status=s.exists,
+                         source=(s.path, 0) if s.exists else None, search='script ' + ' '.join(s.used_by))
+        if r.other_scripts:
+            card = self.section(col, f'Other scripts  ·  {len(r.other_scripts)}')
+            for s in r.other_scripts:
+                desc = s.description or 'no description in the file'
+                self.row(card, 'scripts', s.name, text=desc if len(desc) < 180 else desc[:177].rsplit(' ', 1)[0] + ' …',
+                         source=(s.path, 0), search='script', dim=not s.description)
+
+    # ---------------------------------------------------------------- files
+    def page_files(self):
+        r = self.rice
+        total = sum(len(p) for _, p in r.files)
+        col = self.page('files', 'Files', f'The {total} config files this rice is made of. Click one to read it here (read-only).')
+        for group, paths in r.files:
+            dirs = sorted({os.path.dirname(p) for p in paths})
+            backups = sum(1 for d in dirs for n in list_dir(d) if '.bak' in n)
+            card = self.section(col, group, aside=L(f'+ {backups} backups (.bak)', 'ro-faint', 'ro-small') if backups else None)
+            for p in paths:
+                st = file_info(p)
+                self.row(card, 'files', tilde(p), text=f'{human_size(st.st_size)} · changed {ago(st.st_mtime)}' if st else '',
+                         on_click=lambda p=p: self.open_file(p), search='file ' + group)
+
+    # ---------------------------------------------------------------- health
+    def page_health(self):
+        r = self.rice
+        checks = r.checks + self.font_checks()
+        checks.append(Check(True, 'Write lock on' if LOCK else 'Write lock not available',
+                            f'the kernel blocks riceoverview from changing files and starting programs (Landlock {LOCK})' if LOCK
+                            else 'this kernel has no Landlock; riceoverview still opens files only for reading', 'health'))
+        checks.sort(key=lambda c: c.ok)
+        bad = [c for c in checks if not c.ok]
+        col = self.page('health', 'Health',
+                        (f'{len(bad)} of {len(checks)} checks need a look.' if bad else f'All {len(checks)} checks passed.')
+                        + ' Checked: every program and script the rice calls, the matugen outputs, fonts and the config itself.')
+        if bad:
+            card = self.section(col, 'Needs a look')
+            for c in bad:
+                self.row(card, 'health', c.title, text=c.detail, status=False, source=c.source, search='problem')
+        good = [c for c in checks if c.ok]
+        if good:
+            card = self.section(col, f'Fine  ·  {len(good)}')
+            for c in good:
+                self.row(card, 'health', c.title, text=c.detail, status=True, source=c.source, search='ok')
+
+
+# ---------------------------------------------------------------- start
+
+def main(argv):
+    if '--help' in argv or '-h' in argv:
+        print('riceoverview            open the window (read-only overview of the rice)\n'
+              'riceoverview --text     print all keybinds\n'
+              'riceoverview --check    print the health check')
+        return 0
+    if '--version' in argv:
+        print(f'riceoverview {VERSION}')
+        return 0
+    global LOCK
+    if '--text' in argv or '--check' in argv:
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)   # quiet exit when piped into head / less
+        metadata_lock()
+        LOCK = write_lock()
+        r = load_rice()
+        return print_check(r) if '--check' in argv else (print_text(r) or 0)
+    metadata_lock()
+    LOCK = write_lock(scratch_dirs())
+    warnings.filterwarnings('ignore', category=DeprecationWarning)
+    try:
+        load_gi()
+    except (ImportError, ValueError) as e:
+        print('riceoverview needs GTK 4 and libadwaita for Python:\n'
+              '    sudo pacman -S --needed python-gobject gtk4 libadwaita\n'
+              f'({e})\n"riceoverview --text" works without them.', file=sys.stderr)
+        return 1
+    return RiceOverview().run([argv[0]])
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))
