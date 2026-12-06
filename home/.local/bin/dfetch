@@ -1,10 +1,42 @@
 #!/usr/bin/env zsh
 # dfetch - fastfetch alone in this window: no command line above, no prompt below.
 # Press any key and the normal prompt comes back.
+# When the accent color changes, matugen runs "dfetch --reload" right after it
+# painted the new logo: every open dfetch shows fastfetch again at once, in its
+# own window, with the new colors.
 
-clear                       # empty the window (also removes the "dfetch" you typed)
-fastfetch
-printf '\033[?25l'          # hide the cursor
-read -sk1                   # wait for one key, don't show it
-printf '\033[?25h'          # cursor back on
-clear                       # empty again, then zsh draws a fresh prompt
+pids=${XDG_RUNTIME_DIR:-/tmp}/dfetch    # one file per open dfetch, named after its process number
+
+if [[ $1 == --reload ]]; then
+    for f in $pids/*(N); do
+        p=${f:t}
+        cmd=$(tr '\0' ' ' < /proc/$p/cmdline 2>/dev/null)
+        # only an open dfetch gets the signal (an old number could belong to another program by now)
+        if [[ "$cmd" == *"zsh "*"/dfetch " ]]; then
+            kill -USR1 $p
+        else
+            rm -f $f
+        fi
+    done
+    exit 0
+fi
+
+show() {
+    clear                   # empty the window (also removes the "dfetch" you typed)
+    fastfetch
+    printf '\033[?25l'      # hide the cursor
+}
+
+leave() {
+    rm -f $pids/$$
+    printf '\033[?25h'      # cursor back on
+    clear                   # empty again, then zsh draws a fresh prompt
+}
+
+mkdir -p $pids && : > $pids/$$
+TRAPUSR1() { show }                     # new accent color: show it again
+trap 'leave; exit' INT HUP TERM         # Ctrl+C or window closed: clean up
+
+show
+read -s -k 1                # wait for one key, don't show it
+leave
