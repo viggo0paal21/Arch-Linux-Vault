@@ -1,3 +1,5 @@
+@import url("colors.css");
+
 :root {
   --cc-bg: rgba(0, 0, 0, 0.6);
   --noti-border-color: #444444;
@@ -8,7 +10,11 @@
   --noti-bg-focus: rgba(68, 68, 68, 0.6);
   --noti-close-bg: rgb(78, 78, 78);
   --noti-close-bg-hover: rgb(94, 94, 94);
+  
+  /* comes from matugen
   --text-color: rgb(255, 255, 255);
+  */
+  
   --text-color-disabled: rgb(150, 150, 150);
   --bg-selected: rgb(0, 128, 255);
   --notification-icon-size: 64px;

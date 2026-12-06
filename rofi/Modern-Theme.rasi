@@ -33,7 +33,7 @@
     alternate-active-foreground: var(blue);
 }
 element {
-    padding: 2px ;
+    padding: 8px 12px ;
     cursor:  pointer;
     spacing: 10px ;
     border:  0;
@@ -53,7 +53,7 @@ element normal.active {
 element selected.normal {
     background-color: var(selected-normal-background);
     text-color:       var(selected-normal-foreground);
-    border-radius:    15;
+    border-radius:    10;
 }
 element selected.urgent {
     background-color: var(selected-urgent-background);
@@ -80,10 +80,11 @@ element-text {
     cursor:           inherit;
     highlight:        bold;
     text-color:       inherit;
+    vertical-align:   0.5;
 }
 element-icon {
     background-color: transparent;
-    size:             30px;
+    size:             35px;
     cursor:           inherit;
     text-color:       inherit;
 }
@@ -111,6 +112,7 @@ listview {
     scrollbar:    true;
     border-color: var(separatorcolor);
     spacing:      7.5px ;
+    lines:        10;
     fixed-height: 0;
 }
 scrollbar {
@@ -170,3 +172,5 @@ entry {
     placeholder-color: Gray;
     placeholder:       "Type to filter";
 }
+
+@import "/home/viggo/.config/rofi/colors.rasi"

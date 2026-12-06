@@ -1,3 +1,5 @@
+@import "/home/viggo/.config/waybar/colors.css";
+
 * {
   font-family: "Inter", "JetBrainsMono Nerd Font Propo";
   font-size: 13px;
@@ -35,7 +37,7 @@ window#waybar {
 }
 
 #workspaces button.active {
-  color: @white;
+  color: @accent;
 }
 
 #workspaces button:hover,
@@ -61,7 +63,7 @@ window#waybar {
 #pulseaudio-slider highlight {
     min-height: 4px;
     border-radius: 2px;
-    background-color: #ffffff;
+    background-color: @accent;
 }
 
 #pulseaudio-slider slider {
@@ -75,13 +77,13 @@ window#waybar {
 
 
 #bluetooth {
-  color: #ffffff;
+  color: @accent;
   font-size: 16px;
 }
 
 
 #window {
-  color: #ffffff;
+  color: @accent;
   padding: 0 12px;
 }
 
@@ -118,33 +120,33 @@ background-color: @bg-transparent;
 
 
 #clock {
-  color: #ffffff;
+  color: @accent;
 }
 
 #cpu {
-  color: #ffffff;
+  color: @accent;
 }
 
 #memory {
-  color: #ffffff;
+  color: @accent;
 }
 
 #network {
-  color: #ffffff;
+  color: @accent;
 }
 
 #pulseaudio {
-  color: #ffffff;
+  color: @accent;
 }
 
 #custom-logo {
-  color: #ffffff;
+  color: @accent;
   font-size: 20px;
   padding-left: 10px;
   
 }
 
 #custom-notification-center {
-  color: #ffffff;
+  color: @accent;
   font-size: 15px;
 }

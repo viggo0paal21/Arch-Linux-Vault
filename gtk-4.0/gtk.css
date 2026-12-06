@@ -1,3 +1,6 @@
+@import url("colors.css");
+
+
 :root {
     --window-bg-color: rgba(0, 0, 0, 0.6);
     --view-bg-color: rgba(0, 0, 0, 0.6);

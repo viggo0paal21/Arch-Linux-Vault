@@ -1,0 +1,5 @@
+* {
+    foreground: {{colors.primary.default.hex}};
+    lightfg: {{colors.primary.default.hex}};
+    selected-normal-foreground: {{colors.on_primary.default.hex}};
+}

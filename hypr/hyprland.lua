@@ -10,6 +10,11 @@
 require("system") --Background stuff
 require("performance") --Gaming, Mangohud, Latency, etc.
 
+--matugen--
+package.loaded["colors"] = nil
+local ok, colors = pcall(require, "colors")
+if not ok then colors = { border = "rgba(b0b0b0ff)" } end
+
 
 
 -- ==== VARIABLES ==== --
@@ -55,7 +60,7 @@ hl.config({
         gaps_out = { top = 5, right = 20, bottom = 20, left = 20 },
         border_size = 2,
         col = {
-            active_border   = "rgba(b0b0b0ff)",
+            active_border   = colors.border,
             inactive_border = "rgba(444444ff)",
         },
         --==== FLOATING WINDOW SNAPPING ====--
@@ -142,7 +147,7 @@ hl.animation({ leaf = "windows",     enabled = true, speed = 6 / tempo,    bezie
 hl.animation({ leaf = "windowsIn",   enabled = true, speed = 6 / tempo,    bezier = "winIn",  style = "slide" })
 hl.animation({ leaf = "windowsOut",  enabled = true, speed = 5 / tempo,    bezier = "winOut", style = "slide" })
 hl.animation({ leaf = "windowsMove", enabled = true, speed = 5 / tempo,    bezier = "wind",   style = "slide" })
-hl.animation({ leaf = "border",      enabled = true, speed = 1 / tempo,    bezier = "liner" })
+hl.animation({ leaf = "border",      enabled = true, speed = 1.75 / tempo,    bezier = "liner" })
 hl.animation({ leaf = "layers",      enabled = true, speed = 6 / tempo,    bezier = "wind",   style = "popin 90%" })
 hl.animation({ leaf = "layersIn",    enabled = true, speed = 6 / tempo,    bezier = "winIn",  style = "popin 90%" })
 hl.animation({ leaf = "layersOut",   enabled = true, speed = 5 / tempo,    bezier = "winOut", style = "popin 90%" })

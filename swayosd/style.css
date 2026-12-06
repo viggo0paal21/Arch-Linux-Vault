@@ -1,3 +1,6 @@
+@import url("file:///home/viggo/.config/swayosd/colors.css");
+
+
 window#osd {
     background-color: rgba(0, 0, 0, 0.6);
     border: 0px solid #444444;
@@ -10,7 +13,7 @@ window#osd #container {
 
 window#osd image,
 window#osd label {
-    color: #ffffff;
+    color: @accent;
     font-family: "Inter", "JetBrainsMono Nerd Font Propo";
     font-size: 13px;
     font-weight: 600;
@@ -34,7 +37,7 @@ window#osd progress {
     min-height: 4px;
     border-radius: 2px;
     border: none;
-    background-color: #ffffff;
+    background-color: @accent;
 }
 
 window#osd image {

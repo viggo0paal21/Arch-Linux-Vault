@@ -1,0 +1,3 @@
+return {
+    border = "rgba({{colors.primary.default.hex_stripped}}ff)",
+}
