@@ -46,3 +46,7 @@ post_hook = 'pkill -SIGUSR1 kitty'
 input_path = '~/.config/matugen/templates/fastfetch-logo.sh'
 output_path = '~/.config/fastfetch/logo-color.sh'
 post_hook = 'bash ~/.config/fastfetch/logo-color.sh'
+
+[templates.tidal]
+input_path = '~/.config/matugen/templates/tidal.css'
+output_path = '~/.var/app/com.mastermindzh.tidal-hifi/config/tidal-hifi/themes/glass.css'

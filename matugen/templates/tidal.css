@@ -1,0 +1,86 @@
+body {
+    background: rgba(0, 0, 0, 0.6) !important;
+}
+
+#main,
+#mainHeader,
+#sidebar,
+#nowPlaying,
+#nowPlaying > [class*="_background_"],
+[data-test="main-layout-sidebar-wrapper"],
+[class*="_sectionHeader_"] {
+    background-color: transparent !important;
+}
+
+#nowPlaying > [class*="_background_"],
+[class*="_scrollSlot_"][class*="_nowPlayingVisible_"],
+[data-test="main-layout-sidebar-wrapper"][class*="_nowPlayingVisible_"] {
+    visibility: hidden !important;
+}
+
+/* ---- accent color from the wallpaper -------------------------------------
+   Written by matugen (template ~/.config/matugen/templates/tidal.css): change
+   the template, not this file. Everything TIDAL draws white uses the accent
+   color, its greys are the same color darker, its white glass the same color
+   see-through. TIDAL reads this file when it starts. */
+:root {
+    --rice-accent: {{colors.primary.default.hex}};
+
+    /* TIDAL's colors: text, icons, Play button, progress bar, hover */
+    --wave-color-solid-contrast-fill: var(--rice-accent) !important;
+    --wave-color-solid-contrast-dark: color-mix(in srgb, var(--rice-accent) 89%, #000) !important;
+    --wave-color-solid-contrast-darker: color-mix(in srgb, var(--rice-accent) 69%, #000) !important;
+    --wave-color-solid-contrast-darkest: color-mix(in srgb, var(--rice-accent) 49%, #000) !important;
+    --wave-color-opacity-contrast-fill-transparent: var(--rice-accent) !important;
+    --wave-color-opacity-contrast-fill-ultra-thick: color-mix(in srgb, var(--rice-accent) 80%, transparent) !important;
+    --wave-color-opacity-contrast-fill-thick: color-mix(in srgb, var(--rice-accent) 60%, transparent) !important;
+    --wave-color-opacity-contrast-fill-regular: color-mix(in srgb, var(--rice-accent) 40%, transparent) !important;
+    --wave-color-opacity-contrast-fill-thin: color-mix(in srgb, var(--rice-accent) 20%, transparent) !important;
+    --wave-color-opacity-contrast-fill-ultra-thin: color-mix(in srgb, var(--rice-accent) 10%, transparent) !important;
+    --wave-color-material-light: color-mix(in srgb, var(--rice-accent) 20%, transparent) !important;
+    --wave-color-text-main: var(--rice-accent) !important;
+    --wave-color-text-primary: var(--rice-accent) !important;
+}
+
+/* the newer parts of TIDAL (their dark mode colors) */
+:root,
+[data-market-theme] {
+    --market-core-text-10-dark-mode-color: color-mix(in srgb, var(--rice-accent) 95%, transparent) !important;
+    --market-core-text-20-dark-mode-color: color-mix(in srgb, var(--rice-accent) 55%, transparent) !important;
+    --market-core-text-30-dark-mode-color: color-mix(in srgb, var(--rice-accent) 30%, transparent) !important;
+    --market-core-text-white-dark-mode-color: var(--rice-accent) !important;
+    --market-core-fill-white-dark-mode-color: var(--rice-accent) !important;
+    --market-core-surface-inverse-dark-mode-color: var(--rice-accent) !important;
+    --market-core-fill-10-dark-mode-color: color-mix(in srgb, var(--rice-accent) 95%, transparent) !important;
+    --market-core-fill-20-dark-mode-color: color-mix(in srgb, var(--rice-accent) 35%, transparent) !important;
+    --market-core-fill-30-dark-mode-color: color-mix(in srgb, var(--rice-accent) 15%, transparent) !important;
+    --market-core-fill-40-dark-mode-color: color-mix(in srgb, var(--rice-accent) 8%, transparent) !important;
+    --market-core-fill-50-dark-mode-color: color-mix(in srgb, var(--rice-accent) 5%, transparent) !important;
+    --market-core-divider-10-dark-mode-color: color-mix(in srgb, var(--rice-accent) 30%, transparent) !important;
+    --market-core-divider-20-dark-mode-color: color-mix(in srgb, var(--rice-accent) 8%, transparent) !important;
+}
+
+/* buttons and icons: TIDAL colors the page header and the player bar from
+   the cover art and sets that white straight on the element, so the accent
+   color is set on every element (beats TIDAL's own value) */
+* {
+    --profile-foreground: var(--rice-accent) !important;
+    --market-core-text-white-color: var(--rice-accent) !important;
+    --market-core-fill-white-color: var(--rice-accent) !important;
+}
+
+/* the last white bits: the big Play button (and the other filled buttons),
+   the song title in the player bar; TIDAL sets their white on single
+   elements, so the accent color is set on every element */
+* {
+    --market-core-text-10-color: color-mix(in srgb, var(--rice-accent) 95%, transparent) !important;
+    --market-button-normal-variant-primary-rank-normal-state-background-color: var(--rice-accent) !important;
+    --market-button-normal-variant-primary-rank-focus-state-background-color: var(--rice-accent) !important;
+    --market-button-normal-variant-primary-rank-hover-state-background-color: color-mix(in srgb, var(--rice-accent) 85%, #000) !important;
+    --market-button-normal-variant-primary-rank-pressed-state-background-color: color-mix(in srgb, var(--rice-accent) 75%, #000) !important;
+}
+
+[data-test="footer-track-title"],
+[data-test="footer-track-title"] * {
+    color: var(--rice-accent) !important;
+}

@@ -13,7 +13,7 @@ require("performance") --Gaming, Mangohud, Latency, etc.
 --matugen--
 package.loaded["colors"] = nil
 local ok, colors = pcall(require, "colors")
-if not ok then colors = { border = "rgba(b0b0b0ff)" } end
+if not ok then colors = { border = "rgba(b0b0b0ff)", border_off = "rgba(b0b0b000)" } end
 
 
 
@@ -61,7 +61,7 @@ hl.config({
         border_size = 2,
         col = {
             active_border   = colors.border,
-            inactive_border = "rgba(00000000)",
+            inactive_border = colors.border_off or "rgba(00000000)",   -- same color as the active border, only invisible: focus changes fade it instead of passing through dark grey
         },
         --==== FLOATING WINDOW SNAPPING ====--
         snap = {
@@ -142,12 +142,13 @@ hl.curve("winIn",        { type = "bezier", points = { {0.1, 1},    {0.1, 1} } }
 hl.curve("winOut",       { type = "bezier", points = { {0.3, 0},    {0, 1}   } })
 hl.curve("liner",        { type = "bezier", points = { {1, 1},      {1, 1}   } })
 hl.curve("almostLinear", { type = "bezier", points = { {0.5, 0.5},  {0.75, 1.0} } })
+hl.curve("borderFade",   { type = "bezier", points = { {0.25, 0.1}, {0.25, 1} } })   -- soft start and end, for the border fade
 
 hl.animation({ leaf = "windows",     enabled = true, speed = 6 / tempo,    bezier = "wind",   style = "slide" })
 hl.animation({ leaf = "windowsIn",   enabled = true, speed = 6 / tempo,    bezier = "winIn",  style = "slide" })
 hl.animation({ leaf = "windowsOut",  enabled = true, speed = 5 / tempo,    bezier = "winOut", style = "slide" })
 hl.animation({ leaf = "windowsMove", enabled = true, speed = 5 / tempo,    bezier = "wind",   style = "slide" })
-hl.animation({ leaf = "border",      enabled = true, speed = 2 / tempo,    bezier = "liner" })
+hl.animation({ leaf = "border",      enabled = true, speed = 3 / tempo,    bezier = "borderFade" })
 hl.animation({ leaf = "layers",      enabled = true, speed = 6 / tempo,    bezier = "wind",   style = "popin 90%" })
 hl.animation({ leaf = "layersIn",    enabled = true, speed = 6 / tempo,    bezier = "winIn",  style = "popin 90%" })
 hl.animation({ leaf = "layersOut",   enabled = true, speed = 5 / tempo,    bezier = "winOut", style = "popin 90%" })
