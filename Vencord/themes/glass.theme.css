@@ -95,10 +95,10 @@ body {
     --offline: var(--text-4);
 
     /* Raender: zartes Weiss wie die Hyprland-Rahmen */
-    --border-light: #444444;
-    --border: #444444;
-    --border-hover: rgba(255, 255, 255, 0.2);
-    --button-border: #444444;
+    --border-light: transparent;
+    --border: transparent;
+    --border-hover: transparent;
+    --button-border: transparent;
 
     /* Grundfarben (fuer Midnight, kaum sichtbar) */
     --red-1: oklch(75% 0.12 0);

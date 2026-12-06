@@ -103,7 +103,7 @@ body {
     --border-light: transparent;
     --border: transparent;
     --border-hover: transparent;
-    --button-border: #444444;
+    --button-border: transparent;
 
     /* Grundfarben (fuer Midnight, kaum sichtbar) */
     --red-1: oklch(75% 0.12 0);

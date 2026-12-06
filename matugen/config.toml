@@ -3,7 +3,7 @@
 [templates.waybar]
 input_path = '~/.config/matugen/templates/waybar.css'
 output_path = '~/.config/waybar/colors.css'
-post_hook = 'pkill -SIGUSR2 waybar'
+post_hook = 'pkill waybar; setsid -f waybar >/dev/null 2>&1'
 
 [templates.gtk3]
 input_path = '~/.config/matugen/templates/gtk3.css'

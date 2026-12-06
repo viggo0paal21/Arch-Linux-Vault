@@ -6,12 +6,12 @@
     red:                         rgba ( 220, 50, 47, 100 % );
     selected-active-foreground:  var(background);
     lightfg:                     rgba ( 255, 255, 255, 100 % );
-    separatorcolor:              #444444;
+    separatorcolor:              transparent;
     urgent-foreground:           var(red);
     alternate-urgent-background: var(lightbg);
     lightbg:                     rgba ( 000, 000, 000, 100 % );
     background-color:            transparent;
-    border-color:                #444444;
+    border-color:                transparent;
     normal-background:           transparent;
     selected-urgent-background:  var(red);
     alternate-active-background: var(lightbg);
@@ -91,7 +91,7 @@ element-icon {
 window {
     padding:          10;
     background-color: var(background);
-    border:           2;
+    border:           0;
     border-radius:    15;
     width:            30%;
 }

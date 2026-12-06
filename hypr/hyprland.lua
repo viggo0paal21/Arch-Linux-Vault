@@ -61,7 +61,7 @@ hl.config({
         border_size = 2,
         col = {
             active_border   = colors.border,
-            inactive_border = "rgba(444444ff)",
+            inactive_border = "rgba(00000000)",
         },
         --==== FLOATING WINDOW SNAPPING ====--
         snap = {
@@ -223,9 +223,6 @@ hl.window_rule({ match = { float = false, workspace = "f[1]" }, rounding = 0, bo
 ]]
 
 
--- Only 1 tiled window (or a maximized one): grey border like inactive windows instead of none
-hl.window_rule({ match = { float = false, workspace = "w[tv1]" }, border_color = "rgba(444444ff)" })
-hl.window_rule({ match = { float = false, workspace = "f[1]" }, border_color = "rgba(444444ff)" })
 --hl.window_rule({ match = { class = "fl64.exe" }, suppress_event = "fullscreen maximize" })
 
 
