@@ -47,8 +47,6 @@ end)
 
 -- ==== WINDOW RULES ==== --
 hl.window_rule({ match = { title  = "Noctis Mini Player" }, border_size = 0, })
-hl.window_rule({ match = { float = false, workspace = "w[tv1]" }, border_size = 0, border_color = colors.border_off })
-hl.window_rule({ match = { float = false, workspace = "f[1]" }, border_size = 0, border_color = colors.border_off })
 --hl.window_rule({ match = { float = true }, border_size = 0 })
 --hl.window_rule({ match = { class = "fl64.exe" }, suppress_event = "fullscreen maximize" })
 
@@ -131,7 +129,7 @@ hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("swayosd-client --output-volume 
 hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("swayosd-client --output-volume lower"), { locked = true, repeating = true })
 hl.bind("XF86AudioMute", hl.dsp.exec_cmd("swayosd-client --output-volume mute-toggle"), { locked = true })
 
--- Mit dem Nachbarn tauschen
+-- switch with neighbor
 hl.bind(mod .. " + CTRL + left",  hl.dsp.window.swap({ direction = "left" }))
 hl.bind(mod .. " + CTRL + right", hl.dsp.window.swap({ direction = "right" }))
 
@@ -148,13 +146,11 @@ hl.curve("winIn",        { type = "bezier", points = { {0.1, 1},    {0.1, 1} } }
 hl.curve("winOut",       { type = "bezier", points = { {0.3, 0},    {0, 1}   } })
 hl.curve("liner",        { type = "bezier", points = { {1, 1},      {1, 1}   } })
 hl.curve("almostLinear", { type = "bezier", points = { {0.5, 0.5},  {0.75, 1.0} } })
-hl.curve("borderFade",   { type = "bezier", points = { {0.25, 0.1}, {0.25, 1} } })   -- soft start and end, for the border fade
 
 hl.animation({ leaf = "windows",     enabled = true, speed = 6 / tempo,    bezier = "wind",   style = "slide" })
 hl.animation({ leaf = "windowsIn",   enabled = true, speed = 6 / tempo,    bezier = "winIn",  style = "slide" })
 hl.animation({ leaf = "windowsOut",  enabled = true, speed = 5 / tempo,    bezier = "winOut", style = "slide" })
 hl.animation({ leaf = "windowsMove", enabled = true, speed = 5 / tempo,    bezier = "wind",   style = "slide" })
-hl.animation({ leaf = "border",      enabled = false, speed = 3 / tempo,    bezier = "borderFade" })
 hl.animation({ leaf = "layers",      enabled = true, speed = 6 / tempo,    bezier = "wind",   style = "popin 90%" })
 hl.animation({ leaf = "layersIn",    enabled = true, speed = 6 / tempo,    bezier = "winIn",  style = "popin 90%" })
 hl.animation({ leaf = "layersOut",   enabled = true, speed = 5 / tempo,    bezier = "winOut", style = "popin 90%" })
@@ -162,6 +158,7 @@ hl.animation({ leaf = "workspaces",  enabled = true, speed = 5 / tempo,    bezie
 hl.animation({ leaf = "fadeIn",      enabled = true, speed = 1.73 / tempo, bezier = "almostLinear" })
 hl.animation({ leaf = "fadeOut",     enabled = true, speed = 1.46 / tempo, bezier = "almostLinear" })
 hl.animation({ leaf = "fade",        enabled = true, speed = 3.03 / tempo, bezier = "almostLinear" })
+require("borders").setup({ colors = colors, tempo = tempo })   -- window borders: smart borders + fade without flash (borders.lua)
 
 
 
@@ -231,8 +228,7 @@ hl.window_rule({ match = { float = false, workspace = "f[1]" }, rounding = 0, bo
 
 
 
-
-
+--==== SMART BORDERS: only 1 tiled window = no border ====--
 
 
 
