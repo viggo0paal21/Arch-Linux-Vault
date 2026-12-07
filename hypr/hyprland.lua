@@ -47,6 +47,12 @@ end)
 
 -- ==== WINDOW RULES ==== --
 hl.window_rule({ match = { title  = "Noctis Mini Player" }, border_size = 0, })
+hl.window_rule({ match = { float = false, workspace = "w[tv1]" }, border_size = 0, border_color = colors.border_off })
+hl.window_rule({ match = { float = false, workspace = "f[1]" }, border_size = 0, border_color = colors.border_off })
+--hl.window_rule({ match = { float = true }, border_size = 0 })
+--hl.window_rule({ match = { class = "fl64.exe" }, suppress_event = "fullscreen maximize" })
+
+
 
 
 
@@ -148,7 +154,7 @@ hl.animation({ leaf = "windows",     enabled = true, speed = 6 / tempo,    bezie
 hl.animation({ leaf = "windowsIn",   enabled = true, speed = 6 / tempo,    bezier = "winIn",  style = "slide" })
 hl.animation({ leaf = "windowsOut",  enabled = true, speed = 5 / tempo,    bezier = "winOut", style = "slide" })
 hl.animation({ leaf = "windowsMove", enabled = true, speed = 5 / tempo,    bezier = "wind",   style = "slide" })
-hl.animation({ leaf = "border",      enabled = true, speed = 3 / tempo,    bezier = "borderFade" })
+hl.animation({ leaf = "border",      enabled = false, speed = 3 / tempo,    bezier = "borderFade" })
 hl.animation({ leaf = "layers",      enabled = true, speed = 6 / tempo,    bezier = "wind",   style = "popin 90%" })
 hl.animation({ leaf = "layersIn",    enabled = true, speed = 6 / tempo,    bezier = "winIn",  style = "popin 90%" })
 hl.animation({ leaf = "layersOut",   enabled = true, speed = 5 / tempo,    bezier = "winOut", style = "popin 90%" })
@@ -206,7 +212,7 @@ hl.bind(mod .. " + V", toggle_float)
 --====================================================================================--
 
 
-
+hl.env("QT_QPA_PLATFORMTHEME", "qt6ct")
 
 
 --[[
@@ -224,14 +230,10 @@ hl.window_rule({ match = { float = false, workspace = "f[1]" }, rounding = 0, bo
 ]]
 
 
--- Only 1 tiled window (or a maximized one): no border
-hl.window_rule({ match = { float = false, workspace = "w[tv1]" }, border_size = 0 })
-hl.window_rule({ match = { float = false, workspace = "f[1]" }, border_size = 0 })
---hl.window_rule({ match = { float = true }, border_size = 0 })
---hl.window_rule({ match = { class = "fl64.exe" }, suppress_event = "fullscreen maximize" })
 
 
 
 
 
-hl.env("QT_QPA_PLATFORMTHEME", "qt6ct")
+
+

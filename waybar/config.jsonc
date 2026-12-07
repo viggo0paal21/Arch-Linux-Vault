@@ -4,8 +4,8 @@
   "height": 30,
   "spacing": 5,
   "margin-top": 5,
-  "margin-left": 10,
-  "margin-right": 10,
+  "margin-left": 13,
+  "margin-right": 13,
 
   "modules-left": [
     "custom/logo", "hyprland/workspaces", "hyprland/window"
