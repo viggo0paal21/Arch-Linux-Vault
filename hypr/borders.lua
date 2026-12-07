@@ -1,12 +1,14 @@
 -- borders.lua - window borders
 --
 --   * only the active window has a border (accent color from matugen)
---   * a single tiled window, or a maximized one, has none ("smart borders")
+--   * a single tiled window, or a maximized one, has none ("smart borders");
+--     the 2 px stay, only invisible, so no window moves when another one opens
 --   * focus changes fade the border in and out
 --
 -- One moment needs extra care: when a second tiled window opens next to a
--- window that was alone, Hyprland gives the old window its 2 px back and, in
--- the same moment, fades its border out starting from the bright active color.
+-- window that was alone, Hyprland takes the invisible rule color away from the
+-- old window and, in the same moment, fades its border out starting from the
+-- bright active color.
 -- That is the short flash on the old window. So exactly then the fade is
 -- paused (the old border goes invisible at once - it had none before anyway)
 -- and switched back on PAUSE_MS later. Every other focus change keeps fading.
@@ -51,10 +53,13 @@ function M.setup(opts)
     local colors = opts.colors
     local tempo  = opts.tempo or 1
 
-    -- smart borders: no border for a single tiled window or a maximized one
-    -- (border_off = accent color at 0 % opacity, so nothing is drawn)
-    hl.window_rule({ match = { float = false, workspace = "w[tv1]" }, border_size = 0, border_color = colors.border_off })
-    hl.window_rule({ match = { float = false, workspace = "f[1]" },   border_size = 0, border_color = colors.border_off })
+    -- smart borders: no visible border for a single tiled window or a maximized one.
+    -- Only the color changes (border_off = accent color at 0 % opacity), the size stays
+    -- 2 px: Hyprland keeps room for the border inside the window's tile, so with
+    -- border_size = 0 a lone window was 2 px bigger on every side and jumped by 2 px
+    -- as soon as a second window opened.
+    hl.window_rule({ match = { float = false, workspace = "w[tv1]" }, border_color = colors.border_off })
+    hl.window_rule({ match = { float = false, workspace = "f[1]" },   border_color = colors.border_off })
 
     -- the fade: soft start and end, about 0.2 s
     hl.curve("smartBorderFade", { type = "bezier", points = { {0.25, 0.1}, {0.25, 1} } })
