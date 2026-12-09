@@ -50,3 +50,8 @@ post_hook = 'bash ~/.config/fastfetch/logo-color.sh; ~/.local/bin/dfetch --reloa
 [templates.tidal]
 input_path = '~/.config/matugen/templates/tidal.css'
 output_path = '~/.var/app/com.mastermindzh.tidal-hifi/config/tidal-hifi/themes/glass.css'
+
+[templates.btop]
+input_path = '~/.config/matugen/templates/btop.theme'
+output_path = '~/.config/btop/themes/matugen.theme'
+post_hook = 'pkill -USR2 -x btop; true'

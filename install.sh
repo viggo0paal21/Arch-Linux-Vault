@@ -58,6 +58,7 @@ PACKAGES=(
     waypaper                           # wallpaper picker; after every change it runs sddm-wallpaper + matugen
     # terminal
     fastfetch starship
+    btop                               # system monitor; theme "matugen" in the accent color (btop/, matugen/templates/btop.theme)
     # fonts: Inter for the interface (Waybar, rofi, GTK, Qt, hyprlock, Discord); JetBrainsMono
     # Nerd Font Propo behind it for the icons, the normal JetBrainsMono Nerd Font in kitty; Noto as fallback
     fontconfig noto-fonts inter-font ttf-jetbrains-mono-nerd
