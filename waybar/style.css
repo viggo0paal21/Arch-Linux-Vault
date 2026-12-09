@@ -22,7 +22,7 @@
 
 window#waybar {
   background-color: transparent;
-  border-radius: 15px;
+  border-radius: 10px;
 }
 
 #workspaces {
@@ -113,7 +113,7 @@ window#waybar {
 #window,
 #custom-logo {
 background-color: @bg-transparent;
-  border-radius: 15px;
+  border-radius: 10px;
   margin: 4px;
   padding: 0 10px;
 }

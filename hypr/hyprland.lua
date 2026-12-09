@@ -22,7 +22,7 @@ local mod = "SUPER"
 local terminal = "kitty"
 local filemanager = "nautilus"
 local menu = "rofi -show drun"
-local tempo = 1.5
+local tempo = 1.25
 
 
 
@@ -82,7 +82,7 @@ hl.config({
     },
 
     decoration = {
-        rounding = 15,
+        rounding = 10,
         shadow = {
             enabled      = false,
             range        = 4,
@@ -90,8 +90,8 @@ hl.config({
         },
         blur = {
             enabled = true,
-            size = 2,                    -- frosted glass: strong, soft blur
-            passes = 2,
+            size = 8,                    -- frosted glass: strong, soft blur
+            passes = 3,
             popups = true,   -- auch Rechtsklick- und Aufklapp-Menues (Popups) blurren
         }
     },
@@ -141,16 +141,19 @@ end
 
 
 -- ==== ANIMATIONS ==== --
-hl.curve("wind",         { type = "bezier", points = { {0.05, 0.9}, {0.1, 1} } })
-hl.curve("winIn",        { type = "bezier", points = { {0.1, 1},    {0.1, 1} } })
-hl.curve("winOut",       { type = "bezier", points = { {0.3, 0},    {0, 1}   } })
-hl.curve("liner",        { type = "bezier", points = { {1, 1},      {1, 1}   } })
+hl.curve("wind",         { type = "bezier", points = { {0.05, 0.9}, {0.1, 1.05} } })
+hl.curve("winIn",        { type = "bezier", points = { {0.1, 1.1},  {0.1, 1.1}  } })
+hl.curve("winOut",       { type = "bezier", points = { {0.3, -0.3}, {0, 1}      } })
+hl.curve("liner",        { type = "bezier", points = { {1, 1},      {1, 1}      } })
 hl.curve("almostLinear", { type = "bezier", points = { {0.5, 0.5},  {0.75, 1.0} } })
 
+-- speed = Dauer in Zehntelsekunden. Geteilt durch tempo: tempo 1.5 = alles 1.5x schneller
 hl.animation({ leaf = "windows",     enabled = true, speed = 6 / tempo,    bezier = "wind",   style = "slide" })
 hl.animation({ leaf = "windowsIn",   enabled = true, speed = 6 / tempo,    bezier = "winIn",  style = "slide" })
 hl.animation({ leaf = "windowsOut",  enabled = true, speed = 5 / tempo,    bezier = "winOut", style = "slide" })
 hl.animation({ leaf = "windowsMove", enabled = true, speed = 5 / tempo,    bezier = "wind",   style = "slide" })
+hl.animation({ leaf = "border",      enabled = true, speed = 1 / tempo,    bezier = "liner" })
+hl.animation({ leaf = "borderangle", enabled = true, speed = 30 / tempo,   bezier = "liner",  style = "loop" })
 hl.animation({ leaf = "layers",      enabled = true, speed = 6 / tempo,    bezier = "wind",   style = "popin 90%" })
 hl.animation({ leaf = "layersIn",    enabled = true, speed = 6 / tempo,    bezier = "winIn",  style = "popin 90%" })
 hl.animation({ leaf = "layersOut",   enabled = true, speed = 5 / tempo,    bezier = "winOut", style = "popin 90%" })
