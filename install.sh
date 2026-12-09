@@ -104,7 +104,7 @@ MY_FPS_CAP=162                         # 170 Hz - 170² / 3600 = 162 (G-Sync sta
 # What Waypaper runs after every wallpaper change (see README, notes). Written into its
 # config as it is: Waypaper itself fills in ~ and $wallpaper later.
 # shellcheck disable=SC2016,SC2088
-WAYPAPER_POST='~/.local/bin/sddm-wallpaper $wallpaper ; matugen image $wallpaper --source-color-index 0 -q -t scheme-neutral'
+WAYPAPER_POST='~/.local/bin/sddm-wallpaper $wallpaper ; matugen image $wallpaper --source-color-index 0 -q -t scheme-content'
 LOCK_PICTURE_DIR=/var/lib/sddm-wallpaper
 
 # The old AI rice (Quickshell shell "oled-bw" and its helpers): on a PC that
@@ -403,7 +403,7 @@ first_accent() {
         return 0
     fi
     [ -w "$LOCK_PICTURE_DIR" ] && cp -f "$wp" "$LOCK_PICTURE_DIR/current"
-    if matugen image "$wp" --source-color-index 0 -q -t scheme-neutral >/dev/null 2>&1; then
+    if matugen image "$wp" --source-color-index 0 -q -t scheme-content >/dev/null 2>&1; then
         info "accent color from your wallpaper $(basename "$wp"): matugen colored the rice (also the lock screen picture)"
     else
         warn "matugen could not color the rice: pick a wallpaper in Waypaper once"
