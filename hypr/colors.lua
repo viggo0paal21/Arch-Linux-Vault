@@ -1,4 +1,4 @@
 return {
-    border = "rgba(FFFFFFff)",
-    border_off = "rgba(FFFFFF00)",
+    border = "rgba(ffffffff)",
+    border_off = "rgba(ffffff00)",
 }

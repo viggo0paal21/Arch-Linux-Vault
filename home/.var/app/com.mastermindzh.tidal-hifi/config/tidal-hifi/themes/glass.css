@@ -19,12 +19,12 @@ body {
 }
 
 /* ---- accent color from the wallpaper -------------------------------------
-   Written by wallust (template ~/.config/wallust/templates/tidal.css): change
+   Written by matugen (template ~/.config/matugen/templates/tidal.css): change
    the template, not this file. Everything TIDAL draws white uses the accent
    color, its greys are the same color darker, its white glass the same color
    see-through. TIDAL reads this file when it starts. */
 :root {
-    --rice-accent: #FFFFFF;
+    --rice-accent: #ffffff;
 
     /* TIDAL's colors: text, icons, Play button, progress bar, hover */
     --wave-color-solid-contrast-fill: var(--rice-accent) !important;

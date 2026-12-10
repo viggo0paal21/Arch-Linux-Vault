@@ -1,7 +1,7 @@
 #!/usr/bin/env zsh
 # dfetch - fastfetch alone in this window: no command line above, no prompt below.
 # Press any key and the normal prompt comes back.
-# When the accent color changes, wallust runs "dfetch --reload" right after it
+# When the accent color changes, matugen runs "dfetch --reload" right after it
 # painted the new logo: every open dfetch shows fastfetch again at once, in its
 # own window, with the new colors.
 

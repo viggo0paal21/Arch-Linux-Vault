@@ -1,0 +1,7 @@
+@define-color window_fg_color {{colors.primary.default.hex}};
+@define-color view_fg_color {{colors.primary.default.hex}};
+@define-color headerbar_fg_color {{colors.primary.default.hex}};
+@define-color sidebar_fg_color {{colors.primary.default.hex}};
+@define-color popover_fg_color {{colors.primary.default.hex}};
+@define-color dialog_fg_color {{colors.primary.default.hex}};
+@define-color card_fg_color {{colors.primary.default.hex}};

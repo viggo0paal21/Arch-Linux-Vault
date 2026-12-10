@@ -1,0 +1,66 @@
+# btop theme in the rice's accent color, made by matugen.
+# Template: ~/.config/matugen/templates/btop.theme -> ~/.config/btop/themes/matugen.theme
+#   primary            = the accent color (text, titles, the bright end of every graph)
+#   inverse_primary    = dark accent (the dark start of every graph)
+#   outline            = muted accent grey (box lines, hotkey letters, graph labels)
+#   outline_variant    = dark muted grey (inactive text, dividers, empty meters)
+
+# background: empty = no background, the kitty glass shows through
+theme[main_bg]=""
+
+# text
+theme[main_fg]="#ffffff"
+theme[title]="#ffffff"
+theme[hi_fg]="#919191"
+theme[inactive_fg]="#474747"
+theme[graph_text]="#919191"
+theme[proc_misc]="#ffffff"
+
+# selected process: accent bar with dark text
+theme[selected_bg]="#ffffff"
+theme[selected_fg]="#1b1b1b"
+
+# boxes and lines
+theme[cpu_box]="#919191"
+theme[mem_box]="#919191"
+theme[net_box]="#919191"
+theme[proc_box]="#919191"
+theme[div_line]="#474747"
+theme[meter_bg]="#474747"
+
+# graphs and meters: from dark accent to accent
+theme[temp_start]="#5e5e5e"
+theme[temp_mid]=""
+theme[temp_end]="#ffffff"
+theme[cpu_start]="#5e5e5e"
+theme[cpu_mid]=""
+theme[cpu_end]="#ffffff"
+theme[free_start]="#5e5e5e"
+theme[free_mid]=""
+theme[free_end]="#ffffff"
+theme[cached_start]="#5e5e5e"
+theme[cached_mid]=""
+theme[cached_end]="#ffffff"
+theme[available_start]="#5e5e5e"
+theme[available_mid]=""
+theme[available_end]="#ffffff"
+theme[used_start]="#5e5e5e"
+theme[used_mid]=""
+theme[used_end]="#ffffff"
+theme[download_start]="#5e5e5e"
+theme[download_mid]=""
+theme[download_end]="#ffffff"
+theme[upload_start]="#5e5e5e"
+theme[upload_mid]=""
+theme[upload_end]="#ffffff"
+theme[process_start]="#5e5e5e"
+theme[process_mid]=""
+theme[process_end]="#ffffff"
+
+# process list banners (paused, followed process)
+theme[proc_pause_bg]="#5e5e5e"
+theme[proc_follow_bg]="#5e5e5e"
+theme[proc_banner_bg]="#5e5e5e"
+theme[proc_banner_fg]="#ffffff"
+theme[followed_bg]="#5e5e5e"
+theme[followed_fg]="#ffffff"

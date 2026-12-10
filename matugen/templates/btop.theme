@@ -1,0 +1,66 @@
+# btop theme in the rice's accent color, made by matugen.
+# Template: ~/.config/matugen/templates/btop.theme -> ~/.config/btop/themes/matugen.theme
+#   primary            = the accent color (text, titles, the bright end of every graph)
+#   inverse_primary    = dark accent (the dark start of every graph)
+#   outline            = muted accent grey (box lines, hotkey letters, graph labels)
+#   outline_variant    = dark muted grey (inactive text, dividers, empty meters)
+
+# background: empty = no background, the kitty glass shows through
+theme[main_bg]=""
+
+# text
+theme[main_fg]="{{colors.primary.default.hex}}"
+theme[title]="{{colors.primary.default.hex}}"
+theme[hi_fg]="{{colors.outline.default.hex}}"
+theme[inactive_fg]="{{colors.outline_variant.default.hex}}"
+theme[graph_text]="{{colors.outline.default.hex}}"
+theme[proc_misc]="{{colors.primary.default.hex}}"
+
+# selected process: accent bar with dark text
+theme[selected_bg]="{{colors.primary.default.hex}}"
+theme[selected_fg]="{{colors.on_primary.default.hex}}"
+
+# boxes and lines
+theme[cpu_box]="{{colors.outline.default.hex}}"
+theme[mem_box]="{{colors.outline.default.hex}}"
+theme[net_box]="{{colors.outline.default.hex}}"
+theme[proc_box]="{{colors.outline.default.hex}}"
+theme[div_line]="{{colors.outline_variant.default.hex}}"
+theme[meter_bg]="{{colors.outline_variant.default.hex}}"
+
+# graphs and meters: from dark accent to accent
+theme[temp_start]="{{colors.inverse_primary.default.hex}}"
+theme[temp_mid]=""
+theme[temp_end]="{{colors.primary.default.hex}}"
+theme[cpu_start]="{{colors.inverse_primary.default.hex}}"
+theme[cpu_mid]=""
+theme[cpu_end]="{{colors.primary.default.hex}}"
+theme[free_start]="{{colors.inverse_primary.default.hex}}"
+theme[free_mid]=""
+theme[free_end]="{{colors.primary.default.hex}}"
+theme[cached_start]="{{colors.inverse_primary.default.hex}}"
+theme[cached_mid]=""
+theme[cached_end]="{{colors.primary.default.hex}}"
+theme[available_start]="{{colors.inverse_primary.default.hex}}"
+theme[available_mid]=""
+theme[available_end]="{{colors.primary.default.hex}}"
+theme[used_start]="{{colors.inverse_primary.default.hex}}"
+theme[used_mid]=""
+theme[used_end]="{{colors.primary.default.hex}}"
+theme[download_start]="{{colors.inverse_primary.default.hex}}"
+theme[download_mid]=""
+theme[download_end]="{{colors.primary.default.hex}}"
+theme[upload_start]="{{colors.inverse_primary.default.hex}}"
+theme[upload_mid]=""
+theme[upload_end]="{{colors.primary.default.hex}}"
+theme[process_start]="{{colors.inverse_primary.default.hex}}"
+theme[process_mid]=""
+theme[process_end]="{{colors.primary.default.hex}}"
+
+# process list banners (paused, followed process)
+theme[proc_pause_bg]="{{colors.inverse_primary.default.hex}}"
+theme[proc_follow_bg]="{{colors.inverse_primary.default.hex}}"
+theme[proc_banner_bg]="{{colors.inverse_primary.default.hex}}"
+theme[proc_banner_fg]="{{colors.primary.default.hex}}"
+theme[followed_bg]="{{colors.inverse_primary.default.hex}}"
+theme[followed_fg]="{{colors.primary.default.hex}}"

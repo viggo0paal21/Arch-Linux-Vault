@@ -1,6 +1,6 @@
 -- borders.lua - window borders
 --
---   * only the active window has a border (accent color from wallust)
+--   * only the active window has a border (accent color from matugen)
 --   * a single tiled window, or a maximized one, has none ("smart borders");
 --     the 2 px stay, only invisible, so no window moves when another one opens
 --   * focus changes fade the border in and out

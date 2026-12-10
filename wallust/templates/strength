@@ -1,4 +1,0 @@
-{# Accent strength for every app: 0 = off, 0.1 = light, 0.2 = medium, 0.3 = strong #}
-{% set s = 0.15 %}
-{# Grey limit: wallpapers with less color tint than this (0-255) stay black and white #}
-{% set g = 2 %}
