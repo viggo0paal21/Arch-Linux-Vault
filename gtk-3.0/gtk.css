@@ -17,7 +17,7 @@ window.popup.background,
 .csd.popup decoration {
     background-color: transparent;
     box-shadow: none;
-    border-radius: 10px;
+    border-radius: 15px;
 }
 
 menu,
@@ -25,7 +25,7 @@ menu,
 .context-menu {
     background-color: rgba(0, 0, 0, 0.6);
     border: none;
-    border-radius: 10px;
+    border-radius: 15px;
 }
 
 .sidebar,
@@ -38,7 +38,7 @@ tooltip,
 tooltip.background {
     background-color: rgba(0, 0, 0, 0.6);
     border: none;
-    border-radius: 10px;
+    border-radius: 15px;
 }
 
 
