@@ -1,8 +1,9 @@
+{% from "strength" import s, g %}{% set c = color7 | rgb | split(",") | map("int") | list %}{% set s = s if (c | max) - (c | min) > g else 0 -%}
 import os
 OUT='rice/scalable/places'
 # Ordner: hinten hellgrau mit Lasche, vorne weiss. 64x64.
-BACK='<path d="M10 10h13.2a3 3 0 0 1 2.1.9L29 14.6a3 3 0 0 0 2.1.9H54a4 4 0 0 1 4 4V50a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4V14a4 4 0 0 1 4-4z" fill="{{colors.primary.default.hex | lighten: -19.0}}"/>'
-FRONT='<rect x="6" y="21" width="52" height="33" rx="4" fill="{{colors.primary.default.hex}}"/>'
+BACK='<path d="M10 10h13.2a3 3 0 0 1 2.1.9L29 14.6a3 3 0 0 0 2.1.9H54a4 4 0 0 1 4 4V50a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4V14a4 4 0 0 1 4-4z" fill="{{color7 | saturate(s) | darken(0.19)}}"/>'
+FRONT='<rect x="6" y="21" width="52" height="33" rx="4" fill="{{color7 | saturate(s)}}"/>'
 G='fill="none" stroke="#1c1c1c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"'
 GF='fill="#1c1c1c"'
 glyphs={

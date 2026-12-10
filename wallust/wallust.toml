@@ -1,0 +1,32 @@
+backend = "fastresize"      # how the picture is read: shrinks it first, fast and good
+color_space = "lch"         # how colors are compared: close to how eyes see them
+palette = "dark16"          # dark background, light colors, 16 colors
+check_contrast = true       # makes sure text is readable on the background
+
+[templates]
+# one line per app: template file -> finished file (filled in step 5)
+
+waybar = { template = 'waybar.css', target = '~/.config/waybar/colors.css' }
+gtk3      = { template = 'gtk3.css',         target = '~/.config/gtk-3.0/colors.css' }
+gtk4      = { template = 'gtk4.css',         target = '~/.config/gtk-4.0/colors.css' }
+icons     = { template = 'icons.py',         target = '~/.local/share/icons/rice/make-accent.py' }
+rofi      = { template = 'rofi.rasi',        target = '~/.config/rofi/colors.rasi' }
+hyprland  = { template = 'hyprland.lua',     target = '~/.config/hypr/colors.lua' }
+swaync    = { template = 'swaync.css',       target = '~/.config/swaync/colors.css' }
+swayosd   = { template = 'swayosd.css',      target = '~/.config/swayosd/colors.css' }
+kitty     = { template = 'kitty.conf',       target = '~/.config/kitty/colors.conf' }
+fastfetch = { template = 'fastfetch-logo.sh', target = '~/.config/fastfetch/logo-color.sh' }
+tidal     = { template = 'tidal.css',        target = '~/.var/app/com.mastermindzh.tidal-hifi/config/tidal-hifi/themes/glass.css' }
+btop      = { template = 'btop.theme',       target = '~/.config/btop/themes/wallust.theme' }
+
+
+[hooks]
+# commands that run after every color change (filled in step 6)
+waybar   = 'pkill waybar; setsid -f waybar >/dev/null 2>&1'
+icons    = 'cd ~/.local/share/icons && python3 rice/make-accent.py'
+hyprland = 'hyprctl reload'
+swaync   = 'swaync-client -rs'
+swayosd  = 'pkill swayosd-server; setsid -f swayosd-server >/dev/null 2>&1'
+kitty    = 'pkill -SIGUSR1 kitty'
+fetch    = 'bash ~/.config/fastfetch/logo-color.sh; ~/.local/bin/dfetch --reload'
+btop     = 'pkill -USR2 -x btop; true'

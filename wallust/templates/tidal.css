@@ -1,3 +1,4 @@
+{% from "strength" import s, g %}{% set c = color7 | rgb | split(",") | map("int") | list %}{% set s = s if (c | max) - (c | min) > g else 0 -%}
 body {
     background: rgba(0, 0, 0, 0.6) !important;
 }
@@ -19,12 +20,12 @@ body {
 }
 
 /* ---- accent color from the wallpaper -------------------------------------
-   Written by matugen (template ~/.config/matugen/templates/tidal.css): change
+   Written by wallust (template ~/.config/wallust/templates/tidal.css): change
    the template, not this file. Everything TIDAL draws white uses the accent
    color, its greys are the same color darker, its white glass the same color
    see-through. TIDAL reads this file when it starts. */
 :root {
-    --rice-accent: {{colors.primary.default.hex}};
+    --rice-accent: {{color7 | saturate(s)}};
 
     /* TIDAL's colors: text, icons, Play button, progress bar, hover */
     --wave-color-solid-contrast-fill: var(--rice-accent) !important;

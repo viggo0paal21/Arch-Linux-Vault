@@ -1,0 +1,8 @@
+{% from "strength" import s, g %}{% set c = color7 | rgb | split(",") | map("int") | list %}{% set s = s if (c | max) - (c | min) > g else 0 -%}
+@define-color window_fg_color {{color7 | saturate(s)}};
+@define-color view_fg_color {{color7 | saturate(s)}};
+@define-color headerbar_fg_color {{color7 | saturate(s)}};
+@define-color sidebar_fg_color {{color7 | saturate(s)}};
+@define-color popover_fg_color {{color7 | saturate(s)}};
+@define-color dialog_fg_color {{color7 | saturate(s)}};
+@define-color card_fg_color {{color7 | saturate(s)}};

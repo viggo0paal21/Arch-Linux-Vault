@@ -2,8 +2,8 @@
 # ==========================================================================
 #  install.sh - puts MY OWN rice from this vault onto an Arch Linux PC
 #
-#  My own setup, built and understood by me (state 06.12.2026):
-#  Hyprland (Lua) + Waybar + rofi + kitty + fastfetch + starship + matugen,
+#  My own setup, built and understood by me (state 10.12.2026):
+#  Hyprland (Lua) + Waybar + rofi + kitty + fastfetch + starship + wallust,
 #  GTK 3 with adw-gtk3-dark + my gtk.css, GTK 4 / libadwaita with my gtk.css.
 #  The old AI-made rice is in legacy-ai/, installed by legacy-ai-help-version.sh.
 #
@@ -14,7 +14,7 @@
 #     my home folder (/home/viggo) in them becomes your home folder
 #  4. fits the rice to this PC: your monitors in hyprland.lua (outputs,
 #     resolution, refresh rate, arrangement), the MangoHud FPS limit for your
-#     refresh rate, Waypaper -> matugen, the folder for the lock screen picture,
+#     refresh rate, Waypaper -> wallust, the folder for the lock screen picture,
 #     the first accent color from the wallpaper on your screen
 #  5. small extras (bluetooth at boot, Nautilus as file manager, GTK theme)
 #
@@ -55,13 +55,13 @@ PACKAGES=(
     adw-bluetooth                      # Bluetooth window (libadwaita), click on the Waybar bluetooth module
     nm-wifi-gui                        # Wi-Fi GUI (libadwaita), click on the Waybar network module
     awww                               # wallpaper daemon (awww-daemon in the autostart)
-    waypaper                           # wallpaper picker; after every change it runs sddm-wallpaper + matugen
+    waypaper                           # wallpaper picker; after every change it runs sddm-wallpaper + wallust
     # terminal
     fastfetch starship
-    btop                               # system monitor; theme "matugen" in the accent color (btop/, matugen/templates/btop.theme)
-    # fonts: Inter for the interface (Waybar, rofi, GTK, Qt, hyprlock, Discord); JetBrainsMono
-    # Nerd Font Propo behind it for the icons, the normal JetBrainsMono Nerd Font in kitty; Noto as fallback
-    fontconfig noto-fonts inter-font ttf-jetbrains-mono-nerd
+    btop                               # system monitor; theme "wallust" in the accent color (btop/, wallust/templates/btop.theme)
+    # fonts: JetBrainsMono Nerd Font Propo everywhere (Waybar, rofi, GTK, Qt, hyprlock, Discord, icons
+    # included), the normal JetBrainsMono Nerd Font in kitty; Noto as fallback
+    fontconfig noto-fonts ttf-jetbrains-mono-nerd
     # GTK and Qt look
     gtk3 gtk4 libadwaita
     adw-gtk-theme                      # GTK 3 theme adw-gtk3-dark (looks like libadwaita)
@@ -72,7 +72,7 @@ PACKAGES=(
     # apps
     nautilus
     code                               # Code - OSS, my editor
-    matugen                            # accent color from the wallpaper (config + templates in matugen/)
+    wallust                            # accent color from the wallpaper (config + templates in wallust/)
     imagemagick                        # magick: paints the fastfetch logo in the accent color (fastfetch/logo-color.sh)
     python-gobject                     # riceoverview (overview of the rice, ~/.local/bin/riceoverview)
     imv                                # image viewer (default for JPEG/PNG in mimeapps.list)
@@ -105,7 +105,7 @@ MY_FPS_CAP=162                         # 170 Hz - 170² / 3600 = 162 (G-Sync sta
 # What Waypaper runs after every wallpaper change (see README, notes). Written into its
 # config as it is: Waypaper itself fills in ~ and $wallpaper later.
 # shellcheck disable=SC2016,SC2088
-WAYPAPER_POST='~/.local/bin/sddm-wallpaper $wallpaper ; matugen image $wallpaper --source-color-index 0 -q -t scheme-content'
+WAYPAPER_POST='~/.local/bin/sddm-wallpaper $wallpaper ; wallust run -s -q $wallpaper'
 LOCK_PICTURE_DIR=/var/lib/sddm-wallpaper
 
 # The old AI rice (Quickshell shell "oled-bw" and its helpers): on a PC that
@@ -358,14 +358,14 @@ fit_fps_cap() {        # fit_fps_cap <refresh rate>
     return 0
 }
 
-# Waypaper: awww as backend, after every wallpaper change sddm-wallpaper + matugen
+# Waypaper: awww as backend, after every wallpaper change sddm-wallpaper + wallust
 fit_waypaper() {
     local ini="$HOME/.config/waypaper/config.ini" work
     if [ ! -f "$ini" ]; then
         mkdir -p "$(dirname "$ini")"
         printf '[Settings]\nlanguage = en\nfolder = ~/Wallpapers\nbackend = awww\nmonitors = All\nfill = fill\npost_command = %s\n' \
             "$WAYPAPER_POST" > "$ini"
-        info "Waypaper: new config (wallpapers from ~/Wallpapers, after every change: sddm-wallpaper + matugen)"
+        info "Waypaper: new config (wallpapers from ~/Wallpapers, after every change: sddm-wallpaper + wallust)"
         return 0
     fi
     work="$(mktemp)"
@@ -378,16 +378,16 @@ fit_waypaper() {
     else
         back_up "$ini"
         cat "$work" > "$ini"
-        info "Waypaper: backend awww, after every change sddm-wallpaper + matugen (old config.ini is in the backup)"
+        info "Waypaper: backend awww, after every change sddm-wallpaper + wallust (old config.ini is in the backup)"
     fi
     rm -f "$work"
 }
 
-# the first accent color right away: matugen with the wallpaper that is on the screen now
+# the first accent color right away: wallust with the wallpaper that is on the screen now
 # (awww knows it), or the one Waypaper set last; same as Waypaper's post_command does
 first_accent() {
     local wp="" w
-    command -v matugen >/dev/null || { info "accent color: white until matugen is installed and you pick a wallpaper"; return 0; }
+    command -v wallust >/dev/null || { info "accent color: white until wallust is installed and you pick a wallpaper"; return 0; }
     if command -v awww >/dev/null; then
         wp="$(awww query 2>/dev/null | sed -n 's/.*image: //p' | head -n1)"
     fi
@@ -404,10 +404,10 @@ first_accent() {
         return 0
     fi
     [ -w "$LOCK_PICTURE_DIR" ] && cp -f "$wp" "$LOCK_PICTURE_DIR/current"
-    if matugen image "$wp" --source-color-index 0 -q -t scheme-content >/dev/null 2>&1; then
-        info "accent color from your wallpaper $(basename "$wp"): matugen colored the rice (also the lock screen picture)"
+    if wallust run -s -q "$wp" >/dev/null 2>&1; then
+        info "accent color from your wallpaper $(basename "$wp"): wallust colored the rice (also the lock screen picture)"
     else
-        warn "matugen could not color the rice: pick a wallpaper in Waypaper once"
+        warn "wallust could not color the rice: pick a wallpaper in Waypaper once"
     fi
 }
 
@@ -455,8 +455,8 @@ info "Home:    $HOME"
 [ "$DO_PACKAGES" -eq 1 ] && info "1. install programs (pacman --needed, AUR via yay)"
 info "2. old AI rice (Quickshell & co.) still there: moved into the backup (asks first)"
 info "3. copy my config files (old versions go to $BACKUP)"
-info "4. fit to this PC: monitors in hyprland.lua, MangoHud FPS limit, Waypaper -> matugen, lock screen picture folder, first accent color"
-info "5. extras: bluetooth at boot, your user into the group gamemode, Nautilus as file manager, GTK theme adw-gtk3-dark, icons rice, font Inter, blueman tray icon off, font cache, Steam theme + plugin for Millennium"
+info "4. fit to this PC: monitors in hyprland.lua, MangoHud FPS limit, Waypaper -> wallust, lock screen picture folder, first accent color"
+info "5. extras: bluetooth at boot, your user into the group gamemode, Nautilus as file manager, GTK theme adw-gtk3-dark, icons rice, font JetBrainsMono Nerd Font Propo, blueman tray icon off, font cache, Steam theme + plugin for Millennium"
 info "not touched: ~/.zshrc, the SDDM theme, /etc (only exception: the gamemode group entry)"
 
 if [ "$ASSUME_YES" -eq 0 ]; then
@@ -643,9 +643,9 @@ if command -v gsettings >/dev/null; then
         && gsettings set org.gnome.desktop.interface cursor-theme 'breeze_cursors' 2>/dev/null \
         && gsettings set org.gnome.desktop.interface cursor-size 24 2>/dev/null \
         && gsettings set org.gnome.desktop.interface icon-theme 'rice' 2>/dev/null \
-        && gsettings set org.gnome.desktop.interface font-name 'Inter 11' 2>/dev/null \
+        && gsettings set org.gnome.desktop.interface font-name 'JetBrainsMono Nerd Font Propo 11' 2>/dev/null \
         && gsettings set org.gnome.desktop.interface monospace-font-name 'JetBrainsMono Nerd Font 11' 2>/dev/null \
-        && info "GTK: theme adw-gtk3-dark, dark mode, cursor breeze_cursors 24, icons rice (white folders), font Inter 11"
+        && info "GTK: theme adw-gtk3-dark, dark mode, cursor breeze_cursors 24, icons rice (white folders), font JetBrainsMono Nerd Font Propo 11"
     # no blueman icon in the tray (Waybar has its own bluetooth module); blueman-applet keeps running
     gsettings set org.blueman.general plugin-list '["!StatusNotifierItem"]' 2>/dev/null \
         && info "blueman tray icon off"
@@ -678,7 +678,7 @@ fi
 say "Done"
 [ "$BACKED_UP" -gt 0 ] || [ "${#OLD_FOUND[@]}" -gt 0 ] && info "backup of everything replaced or moved: $BACKUP"
 info "Log out and back in (or reboot) so Hyprland, Waybar and the environment variables load."
-info "Accent color: put pictures into ~/Wallpapers and pick one in Waypaper; matugen then colors the whole rice."
+info "Accent color: put pictures into ~/Wallpapers and pick one in Waypaper; wallust then colors the whole rice."
 info "Overview of every keybind and feature: riceoverview"
 [ "$HOME" != "$OLD_HOME" ] && info "The lock screen shows my picture (~/.config/hypr/avatar.png): replace it with yours (same name)."
 info "Discord glass: close Discord, then install Vencord with the official installer (newest version):"

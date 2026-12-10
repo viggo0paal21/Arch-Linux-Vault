@@ -2,7 +2,7 @@
 # riceoverview - a read-only overview of this Hyprland rice
 #
 # Shows every keybind and feature of the rice in one searchable window, in the
-# rice's own glass look and in the accent color matugen took from the wallpaper.
+# rice's own glass look and in the accent color wallust took from the wallpaper.
 # It follows the configs live: change a file or the wallpaper and it updates.
 #
 # Read-only by design. Every file access goes through read_text(), list_dir()
@@ -1854,11 +1854,10 @@ def script_description(path):
 
 # ---------------------------------------------------------------- the whole rice
 
-MATUGEN_SCHEMES = [
-    ('scheme-content', 'close to the wallpaper'), ('scheme-expressive', 'playful, shifted hues'),
-    ('scheme-fidelity', 'very close to the wallpaper'), ('scheme-fruit-salad', 'bold, mixed hues'),
-    ('scheme-monochrome', 'grey only'), ('scheme-neutral', 'soft, almost grey'),
-    ('scheme-rainbow', 'colorful'), ('scheme-tonal-spot', 'calm, the default'),
+WALLUST_PALETTES = [
+    ('dark16', 'dark background, light colors (the rice default)'), ('darkcomp16', 'dark, complementary hues'),
+    ('harddark16', 'dark, hard hues'), ('softdark16', 'dark, the lightest colors'),
+    ('saliencedark16', 'dark, the most eye-catching colors'), ('ansidark16', 'dark, terminal color order'),
 ]
 
 
@@ -1910,10 +1909,12 @@ class Rice:
     waypaper: dict = field(default_factory=dict)
     wallpaper: str = ''
     wallpaper_name: str = ''
-    scheme: str = ''
-    color_index: str = ''
+    palette: str = ''
+    strength: str = ''
+    grey_limit: str = ''
     templates: list = field(default_factory=list)
-    matugen_path: str = ''
+    hooks: list = field(default_factory=list)
+    wallust_path: str = ''
     swaync: dict = field(default_factory=dict)
     swaync_vars: dict = field(default_factory=dict)
     swayosd: dict = field(default_factory=dict)
@@ -2016,7 +2017,7 @@ def load_rice():
 
     r.starship = parse_toml(read_text(os.environ.get('STARSHIP_CONFIG') or cfg('starship.toml')))
 
-    # waypaper -> wallpaper, scheme
+    # waypaper -> wallpaper
     text = read_text(cfg('waypaper', 'config.ini'))
     if text:
         cp = configparser.RawConfigParser(strict=False, interpolation=None)
@@ -2027,10 +2028,6 @@ def load_rice():
         except configparser.Error:
             pass
     post = r.waypaper.get('post_command', '')
-    m = re.search(r'(?:-t|--type)\s+(scheme-[\w-]+)', post)
-    r.scheme = m.group(1) if m else ('scheme-tonal-spot' if 'matugen' in post else '')
-    m = re.search(r'--source-color-index\s+(\d+)', post)
-    r.color_index = m.group(1) if m else ''
     walls = [expand(w) for w in r.waypaper.get('wallpaper', '').split('\n') if w.strip()]
     current = '/var/lib/sddm-wallpaper/current'
     cur_info = file_info(current) if 'sddm-wallpaper' in post else None
@@ -2044,13 +2041,24 @@ def load_rice():
                 r.wallpaper, r.wallpaper_name = w, os.path.basename(w)
                 break
 
-    # matugen templates and whether their outputs carry the current accent
-    r.matugen_path = cfg('matugen', 'config.toml')
-    mg = parse_toml(read_text(r.matugen_path))
-    for name, t in (mg.get('templates') or {}).items():
+    # wallust: palette, strength, reload hooks, templates and whether their outputs carry the current accent
+    r.wallust_path = cfg('wallust', 'wallust.toml')
+    wl = parse_toml(read_text(r.wallust_path))
+    r.palette = str(wl.get('palette') or '')
+    strength = read_text(cfg('wallust', 'templates', 'strength')) or ''
+    m = re.search(r'set\s+s\s*=\s*([\d.]+)', strength)
+    r.strength = m.group(1) if m else ''
+    m = re.search(r'set\s+g\s*=\s*([\d.]+)', strength)
+    r.grey_limit = m.group(1) if m else ''
+    r.hooks = [(k, v) for k, v in (wl.get('hooks') or {}).items() if isinstance(v, str) and v.strip()]
+    for name, t in (wl.get('templates') or {}).items():
         if not isinstance(t, dict):
             continue
-        inp, out = expand(t.get('input_path', '')), expand(t.get('output_path', ''))
+        tpl = t.get('template') or t.get('src') or ''
+        inp = expand(tpl) if tpl.startswith(('~', '/')) else cfg('wallust', 'templates', tpl)
+        out = expand(t.get('target') or t.get('dst') or '')
+        hook = (next((v for k, v in r.hooks if k == name), '')
+                or next((v for k, v in r.hooks if k in name or name in k), ''))
         content = read_text(out)
         if content is None:
             state, found = 'missing', ''
@@ -2059,7 +2067,7 @@ def load_rice():
         else:
             hit = HEX6.search(content) or re.search(r'rgba?\(([0-9a-fA-F]{6})', content)
             state, found = 'differs', ('#' + hit.group(1).lower()) if hit else ''
-        r.templates.append(Template(name, inp, out, t.get('post_hook', ''), bool(file_info(inp)), state, found))
+        r.templates.append(Template(name, inp, out, hook, bool(file_info(inp)), state, found))
 
     # swaync, swayosd, hyprlock, MangoHud
     try:
@@ -2101,9 +2109,8 @@ def command_sources(r):
     post = r.waypaper.get('post_command')
     if post:
         out.append((post, 'waypaper', cfg('waypaper', 'config.ini'), 0))
-    for t in r.templates:
-        if t.hook:
-            out.append((t.hook, f'matugen: {t.name}', r.matugen_path, 0))
+    for name, hook in r.hooks:
+        out.append((hook, f'wallust: {name}', r.wallust_path, 0))
     return out
 
 
@@ -2138,7 +2145,7 @@ def rice_files(r):
         ('fastfetch', [cfg('fastfetch', 'config.jsonc'), cfg('fastfetch', 'logo-color.sh')]),
         ('GTK', [cfg('gtk-3.0', n) for n in ('gtk.css', 'colors.css', 'settings.ini')]
          + [cfg('gtk-4.0', n) for n in ('gtk.css', 'colors.css', 'settings.ini')]),
-        ('matugen', [r.matugen_path] + [t.input for t in r.templates]),
+        ('wallust', [r.wallust_path, cfg('wallust', 'templates', 'strength')] + [t.input for t in r.templates]),
         ('waypaper', [cfg('waypaper', 'config.ini')]),
         ('swaync', [cfg('swaync', n) for n in ('config.json', 'style.css', 'colors.css')]),
         ('swayosd', [cfg('swayosd', n) for n in ('config.toml', 'style.css', 'colors.css')]),
@@ -2185,14 +2192,19 @@ def health(r):
 
     for t in r.templates:
         if not t.input_ok:
-            checks.append(Check(False, f'matugen template "{t.name}" is missing', tilde(t.input), 'accent'))
+            checks.append(Check(False, f'wallust template "{t.name}" is missing', tilde(t.input), 'accent'))
         if t.state == 'missing':
-            checks.append(Check(False, f'{tilde(t.output)} not made yet', 'matugen writes it the next time the wallpaper changes', 'accent'))
+            checks.append(Check(False, f'{tilde(t.output)} not made yet', 'wallust writes it the next time the wallpaper changes', 'accent'))
         elif t.state == 'differs':
             checks.append(Check(False, f'{tilde(t.output)} has an older color', f'{t.found} instead of {r.accent}', 'accent'))
     in_sync = sum(t.state == 'ok' for t in r.templates)
     if r.templates and in_sync == len(r.templates):
-        checks.append(Check(True, 'All matugen outputs use the current accent', f'{in_sync} files, {r.accent}', 'accent'))
+        checks.append(Check(True, 'All wallust outputs use the current accent', f'{in_sync} files, {r.accent}', 'accent'))
+    post = r.waypaper.get('post_command', '')
+    if 'matugen' in post:
+        checks.append(Check(False, 'Waypaper still runs matugen', 'change post_command in ~/.config/waypaper/config.ini to wallust', 'accent'))
+    elif r.waypaper and 'wallust' not in post:
+        checks.append(Check(False, 'Waypaper does not run wallust', 'new wallpapers keep the old accent color', 'accent'))
 
     seen = {}
     for b in h.binds:
@@ -2347,7 +2359,7 @@ button.ro-stat:hover { background-color: rgba(255, 255, 255, 0.07); }
 .ro-swatch { border-radius: 9999px; }
 .ro-swatch-sq { border-radius: 15px; }
 .ro-pill { background-color: rgba(0, 0, 0, 0.6); border-radius: @PILL_R@px; padding: 3px 11px;
-           font-family: "Inter", "JetBrainsMono Nerd Font Propo"; font-size: 10pt; min-height: 20px; }
+           font-family: "JetBrainsMono Nerd Font Propo"; font-size: 10pt; min-height: 20px; }
 .ro-barmock { background-color: rgba(255, 255, 255, 0.03); border-radius: 15px; padding: 7px 10px; }
 .ro-rofi { background-color: rgba(0, 0, 0, 0.6); border-radius: @ROFI_R@px; padding: 10px; }
 .ro-rofi-row { padding: 4px 10px; border-radius: @ROFI_SEL_R@px; }
@@ -2355,7 +2367,7 @@ button.ro-stat:hover { background-color: rgba(255, 255, 255, 0.07); }
 .ro-term { background-color: rgba(0, 0, 0, 0.35); border-radius: 12px; padding: 14px 16px; }
 .ro-step { background-color: rgba(255, 255, 255, 0.04); border-radius: 12px; padding: 12px; }
 .ro-stepicon { font-size: 15pt; }
-.ro-lockclock { font-family: "Inter Light", "Inter"; font-weight: 300; }
+.ro-lockclock { font-family: "JetBrainsMono Nerd Font Propo"; font-weight: 300; }
 .ro-lockfield { border-radius: 9999px; }
 .ro-viewer, .ro-viewer text { background: none; color: @ACC@; }
 .ro-viewer { font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", monospace; font-size: 10pt; }
@@ -2370,13 +2382,14 @@ PRETTY_TEMPLATE = {
     'waybar': 'Waybar', 'gtk3': 'GTK 3 apps', 'gtk4': 'GTK 4 apps', 'icons': 'Folder icons',
     'rofi': 'rofi', 'hyprland': 'Hyprland border', 'swaync': 'Notifications', 'swayosd': 'Volume pop-up',
     'kitty': 'kitty (and starship, fastfetch text)', 'fastfetch': 'fastfetch logo',
+    'tidal': 'TIDAL', 'btop': 'btop',
 }
 
 SETTING_INFO = {
     'general.gaps_in': ('Gap between windows', ''),
     'general.gaps_out': ('Gap to the screen edge', ''),
     'general.border_size': ('Border width', ''),
-    'general.col.active_border': ('Border of the focused window', 'comes from colors.lua, which matugen writes'),
+    'general.col.active_border': ('Border of the focused window', 'comes from colors.lua, which wallust writes'),
     'general.col.inactive_border': ('Border of the other windows', ''),
     'general.snap.enabled': ('Snapping', 'floating windows snap to edges and to other windows'),
     'general.snap.window_gap': ('Snap distance to windows', ''),
@@ -2759,7 +2772,7 @@ class RiceOverview:
             os.path.join(HOME, '.local', 'bin'): None,
             '/var/lib/sddm-wallpaper': None,
         }
-        for sub in ('hypr', 'waybar', 'rofi', 'kitty', 'matugen', 'matugen/templates', 'waypaper', 'swaync',
+        for sub in ('hypr', 'waybar', 'rofi', 'kitty', 'wallust', 'wallust/templates', 'waypaper', 'swaync',
                     'swayosd', 'gtk-3.0', 'gtk-4.0', 'fastfetch', 'MangoHud'):
             dirs[cfg(sub)] = None
         for d, only in dirs.items():
@@ -3421,7 +3434,7 @@ class RiceOverview:
         if not self.font_families:
             return []
         r = self.rice
-        wanted = ['Inter']
+        wanted = ['JetBrainsMono Nerd Font Propo']
         for src in (r.kitty.get('font_family', ''), unquote(r.rofi.get('configuration', {}).get('font', ''))):
             for part in src.split(','):
                 name = re.sub(r'\s+\d+(\.\d+)?$', '', part.strip())
@@ -3462,10 +3475,9 @@ class RiceOverview:
         acc.append(top)
         ok = sum(t.state == 'ok' for t in r.templates)
         facts = [
-            ('Scheme', r.scheme or 'not set'),
-            ('Color', 'the most dominant one in the wallpaper' if r.color_index == '0'
-             else f'color #{r.color_index} of the wallpaper' if r.color_index else 'matugen asks which one'),
-            ('Made by', 'matugen, every time waypaper sets a wallpaper' if 'matugen' in r.waypaper.get('post_command', '') else 'matugen'),
+            ('Palette', r.palette or 'dark16'),
+            ('Strength', f'{r.strength} (0 = plain, 0.3 = strong)' if r.strength else 'plain wallust color'),
+            ('Made by', 'wallust, every time waypaper sets a wallpaper' if 'wallust' in r.waypaper.get('post_command', '') else 'wallust'),
             ('In sync', f'{ok} of {len(r.templates)} apps use it'),
         ]
         acc.append(self.fact_grid(facts))
@@ -3476,7 +3488,7 @@ class RiceOverview:
         acc.append(more)
         hero.append(acc)
         col.append(hero)
-        self.index('overview', 'Current accent color', f'{r.accent} matugen wallpaper {r.scheme}', acc)
+        self.index('overview', 'Current accent color', f'{r.accent} wallust wallpaper {r.palette} strength', acc)
 
         bad = sum(not c.ok for c in r.checks + self.font_checks())
         stats = Gtk.Box(spacing=12, homogeneous=True)
@@ -3729,18 +3741,16 @@ class RiceOverview:
     def page_accent(self):
         r = self.rice
         col = self.page('accent', 'Accent color',
-                        'matugen takes one color from the wallpaper and writes it into every app listed below. '
+                        'wallust takes one color from the wallpaper and writes it into every app listed below. '
                         'Text, icons, the focused border and selections all use it.')
         post = r.waypaper.get('post_command', '')
         progs = [os.path.basename(p) for p in programs_in(post)]
-        pick = (', takes the most dominant color' if r.color_index == '0'
-                else f', takes color no. {r.color_index}' if r.color_index else '')
         steps = [
             ('\uf03e', 'Waypaper', 'you pick a wallpaper'),
             ('\uf0e7', 'post_command', ' then '.join(progs) if progs else 'runs after every change'),
-            ('\uf1fc', 'matugen', (r.scheme or 'default scheme') + pick),
+            ('\uf1fc', 'wallust', f'{r.palette or "dark16"} palette' + (f', strength {r.strength}' if r.strength else '')),
             ('\uf15c', f'{len(r.templates)} templates', 'get the color filled in and are written as colors files'),
-            ('\uf021', f'{sum(bool(t.hook) for t in r.templates)} reloads', 'those apps switch at once, the rest on their next start'),
+            ('\uf021', f'{len(r.hooks)} reloads', 'those apps switch at once, the rest on their next start'),
         ]
         card = self.section(col, 'What happens when the wallpaper changes', card=False)
         flow = B(False, 6)
@@ -3768,18 +3778,24 @@ class RiceOverview:
         now.append(self.swatch(r.accent, 56, square=True))
         info = B(True, 6, hexpand=True)
         info.append(L(f'{r.accent}  ·  text on it {r.on_accent}', 'ro-hex', 'ro-small-hex', select=True))
-        schemes = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=8, column_spacing=6, row_spacing=6)
-        for name, desc in MATUGEN_SCHEMES:
-            chip = L(name.replace('scheme-', ''), 'ro-chip', tooltip=desc)
-            if name == r.scheme:
+        palettes = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=8, column_spacing=6, row_spacing=6)
+        for name, desc in WALLUST_PALETTES:
+            chip = L(name, 'ro-chip', tooltip=desc)
+            if name == (r.palette or 'dark16'):
                 chip.add_css_class('ro-on')
-            schemes.append(chip)
-        info.append(schemes)
-        info.append(L('To switch the scheme, change "-t scheme-…" in that post_command and set the wallpaper again.',
+            palettes.append(chip)
+        info.append(palettes)
+        if r.strength:
+            grey = f' Wallpapers with less tint than {r.grey_limit} stay black and white.' if r.grey_limit else ''
+            info.append(L(f'Strength {r.strength}: how much more colorful the accent is than wallust makes it.' + grey,
+                          'ro-dim', 'ro-small', wrap=True))
+        info.append(L('Palette: palette = "…" in ~/.config/wallust/wallust.toml. Strength: s = … in '
+                      '~/.config/wallust/templates/strength. Then set the wallpaper again.',
                       'ro-faint', 'ro-small', wrap=True))
         now.append(info)
         card.append(now)
-        self.index('accent', 'Scheme ' + (r.scheme or ''), ' '.join(n for n, _ in MATUGEN_SCHEMES), now)
+        self.index('accent', 'Palette ' + (r.palette or 'dark16') + ' strength ' + r.strength,
+                   ' '.join(n for n, _ in WALLUST_PALETTES), now)
 
         ok = sum(t.state == 'ok' for t in r.templates)
         card = self.section(col, f'Apps that follow it  ·  {ok} of {len(r.templates)} in sync')
@@ -3787,7 +3803,7 @@ class RiceOverview:
             state = {'ok': 'uses the current accent', 'missing': 'not made yet', 'differs': f'still {t.found}'}[t.state]
             hook = f'reload: {t.hook}' if t.hook else 'no reload command: the app reads it when it starts'
             self.row(card, 'accent', PRETTY_TEMPLATE.get(t.name, t.name),
-                     text=f'{tilde(t.input).replace("~/.config/matugen/", "")}  →  {tilde(t.output)}',
+                     text=f'{tilde(t.input).replace("~/.config/wallust/templates/", "")}  →  {tilde(t.output)}',
                      mono=hook, tags=[state], status=t.state == 'ok', swatch=t.found or None,
                      source=(t.output, 0) if t.state != 'missing' else (t.input, 0), search=t.name)
 
@@ -4026,7 +4042,7 @@ class RiceOverview:
             self.row(card, 'terminal', title, text=text, value=value, search=f'kitty {key}')
         colors = [(key, v) for key, v in k.items() if key in ('foreground', 'background') or re.fullmatch(r'color\d+', key)]
         if colors:
-            card = self.section(col, 'kitty colors (from matugen)')
+            card = self.section(col, 'kitty colors (from wallust)')
             for key, v in colors:
                 hint = {'foreground': 'normal text', 'color7': 'what apps ask for as "white"',
                         'color15': 'bright white: starship, fastfetch'}.get(key, '')
@@ -4083,7 +4099,7 @@ class RiceOverview:
                 out.append(('Logo size', 'in terminal cells', f'{logo.get("width")} × {logo.get("height", "?")}'))
         hooks = [t for t in self.rice.templates if t.name == 'fastfetch']
         if hooks:
-            out.append(('Logo color', 'matugen paints the logo in the accent', os.path.basename(hooks[0].output)))
+            out.append(('Logo color', 'wallust paints the logo in the accent', os.path.basename(hooks[0].output)))
         mods = data.get('modules') or []
         if mods:
             out.append(('Lines', 'modules fastfetch prints', str(len(mods))))
@@ -4403,7 +4419,7 @@ class RiceOverview:
         bad = [c for c in checks if not c.ok]
         col = self.page('health', 'Health',
                         (f'{len(bad)} of {len(checks)} checks need a look.' if bad else f'All {len(checks)} checks passed.')
-                        + ' Checked: every program and script the rice calls, the matugen outputs, fonts and the config itself.')
+                        + ' Checked: every program and script the rice calls, the wallust outputs, fonts and the config itself.')
         if bad:
             card = self.section(col, 'Needs a look')
             for c in bad:

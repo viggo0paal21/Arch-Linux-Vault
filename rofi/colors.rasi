@@ -1,5 +1,5 @@
 * {
-    foreground: #ffffff;
-    lightfg: #ffffff;
-    selected-normal-foreground: #1b1b1b;
+    foreground: #FFFFFF;
+    lightfg: #FFFFFF;
+    selected-normal-foreground: #000000;
 }

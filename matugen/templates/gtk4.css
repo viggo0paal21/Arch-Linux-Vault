@@ -1,9 +1,0 @@
-:root {
-    --window-fg-color: {{colors.primary.default.hex}};
-    --view-fg-color: {{colors.primary.default.hex}};
-    --headerbar-fg-color: {{colors.primary.default.hex}};
-    --sidebar-fg-color: {{colors.primary.default.hex}};
-    --popover-fg-color: {{colors.primary.default.hex}};
-    --dialog-fg-color: {{colors.primary.default.hex}};
-    --card-fg-color: {{colors.primary.default.hex}};
-}

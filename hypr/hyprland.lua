@@ -10,7 +10,7 @@
 require("system") --Background stuff
 require("performance") --Gaming, Mangohud, Latency, etc.
 
---matugen--
+--wallust--
 package.loaded["colors"] = nil
 local ok, colors = pcall(require, "colors")
 if not ok then colors = { border = "rgba(b0b0b0ff)", border_off = "rgba(b0b0b000)" } end
