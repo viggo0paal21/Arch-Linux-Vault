@@ -65,7 +65,7 @@ hl.config({
         border_size = 2,
         col = {
             active_border   = colors.border,
-            inactive_border = colors.border_off or "rgba(00000000)",   -- same color as the active border, only invisible: focus changes fade it instead of passing through dark grey
+            inactive_border = colors.border_dim or colors.border_off or "rgba(00000000)",   -- darker solid accent (border_dim in colors.lua); focus changes fade between it and the full accent
         },
         --==== FLOATING WINDOW SNAPPING ====--
         snap = {

@@ -115,6 +115,7 @@ window#waybar {
 #custom-logo {
 background-color: @bg-transparent;
   border-radius: 15px;
+  box-shadow: inset 0 0 0 2px mix(@accent, #000000, 0.55);   /* solid darker accent edge inside the box: same size as before */
   margin: 4px;
   padding: 0 10px;
 }
