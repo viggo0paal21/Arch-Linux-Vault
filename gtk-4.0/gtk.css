@@ -20,6 +20,9 @@
     --popover-bg-color: rgba(0, 0, 0, 0.6);
     --dialog-bg-color: rgba(0, 0, 0, 0.6);
     --card-bg-color: rgba(255, 255, 255, 0.04);
+
+    /* the inactive window border: the accent at 45 % brightness, like solid(0.45) in matugen/templates/hyprland.lua */
+    --border-dim: color-mix(in srgb, var(--window-fg-color) 45%, black);
 }
 
 switch:checked slider {
@@ -28,13 +31,15 @@ switch:checked slider {
 
 popover.menu > contents {
     border: none;
-    border-radius: 15px;
+    border-radius: 17px;   /* window rounding 15 + 2 px border */
+    box-shadow: inset 0 0 0 2px var(--border-dim);
 }
 
 tooltip {
     background-color: rgba(0, 0, 0, 0.6);
     border: none;
-    border-radius: 15px;
+    border-radius: 17px;   /* window rounding 15 + 2 px border */
+    box-shadow: inset 0 0 0 2px var(--border-dim);
 }
 
 .view .view {

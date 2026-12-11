@@ -76,6 +76,7 @@ PACKAGES=(
     matugen                            # accent color from the wallpaper (config + templates in matugen/)
     imagemagick                        # magick: paints the fastfetch logo in the accent color (fastfetch/logo-color.sh)
     python-gobject                     # riceoverview (overview of the rice, ~/.local/bin/riceoverview)
+    python                             # rofi/border-dim.py (rofi's border color, run by matugen) and the folder icon scripts
     imv                                # image viewer (default for JPEG/PNG in mimeapps.list)
     mpv                                # video player (default for MP4 in mimeapps.list)
     micro                              # terminal editor (default for empty files in mimeapps.list)

@@ -114,7 +114,7 @@ window#waybar {
 #window,
 #custom-logo {
 background-color: @bg-transparent;
-  border-radius: 15px;
+  border-radius: 17px;   /* = window rounding 15 + 2 px border: Hyprland draws the border outside the window, here it is inside */
   box-shadow: inset 0 0 0 2px mix(@accent, #000000, 0.55);   /* solid darker accent edge inside the box: same size as before */
   margin: 4px;
   padding: 0 10px;

@@ -1,5 +1,8 @@
 @import url("colors.css");
 
+/* the inactive window border: the accent at 45 % brightness, like solid(0.45) in matugen/templates/hyprland.lua */
+@define-color border_dim mix(@window_fg_color, #000000, 0.55);
+
 
 window.background,
 dialog.background,
@@ -17,7 +20,7 @@ window.popup.background,
 .csd.popup decoration {
     background-color: transparent;
     box-shadow: none;
-    border-radius: 15px;
+    border-radius: 17px;
 }
 
 menu,
@@ -25,7 +28,8 @@ menu,
 .context-menu {
     background-color: rgba(0, 0, 0, 0.6);
     border: none;
-    border-radius: 15px;
+    border-radius: 17px;   /* window rounding 15 + 2 px border */
+    box-shadow: inset 0 0 0 2px @border_dim;
 }
 
 .sidebar,
@@ -38,7 +42,8 @@ tooltip,
 tooltip.background {
     background-color: rgba(0, 0, 0, 0.6);
     border: none;
-    border-radius: 15px;
+    border-radius: 17px;   /* window rounding 15 + 2 px border */
+    box-shadow: inset 0 0 0 2px @border_dim;
 }
 
 

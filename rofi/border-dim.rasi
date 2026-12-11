@@ -1,0 +1,4 @@
+/* made by border-dim.py after every color change - do not edit */
+* {
+    border-dim: #737373;
+}
