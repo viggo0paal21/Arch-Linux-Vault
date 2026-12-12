@@ -65,7 +65,7 @@ hl.config({
         border_size = 2,
         col = {
             active_border   = colors.border,
-            inactive_border = colors.border_dim or colors.border_off or "rgba(00000000)",   -- darker solid accent (border_dim in colors.lua); focus changes fade between it and the full accent
+            inactive_border = colors.border_dim or "rgba(00000000)",
         },
         --==== FLOATING WINDOW SNAPPING ====--
         snap = {
@@ -161,9 +161,8 @@ hl.animation({ leaf = "workspaces",  enabled = true, speed = 5 / tempo,    bezie
 hl.animation({ leaf = "fadeIn",      enabled = true, speed = 1.73 / tempo, bezier = "almostLinear" })
 hl.animation({ leaf = "fadeOut",     enabled = true, speed = 1.46 / tempo, bezier = "almostLinear" })
 hl.animation({ leaf = "fade",        enabled = true, speed = 3.03 / tempo, bezier = "almostLinear" })
-require("borders").setup({ colors = colors, tempo = tempo })   -- window borders: smart borders + fade without flash (borders.lua)
 
-
+require("borders").setup({ colors = colors, tempo = tempo })
 
 --====LAYER RULES====--
 hl.layer_rule({ match = { namespace = "rofi" }, blur = true, ignore_alpha = 0 })

@@ -5,3 +5,4 @@
 @define-color popover_fg_color {{colors.primary.default.hex}};
 @define-color dialog_fg_color {{colors.primary.default.hex}};
 @define-color card_fg_color {{colors.primary.default.hex}};
+@define-color border_dim {{colors.secondary_container.default.hex}};

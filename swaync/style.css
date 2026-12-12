@@ -567,11 +567,8 @@ notificationwindow, blankwindow {
   border-radius: var(--border-radius);
 }
 
-/* border_dim: the inactive window border (the accent at 45 % brightness, like solid(0.45)
-   in matugen/templates/hyprland.lua) on notifications and the control center; 2 px more
-   rounding outside, so the inside keeps --border-radius like the windows */
 .notification-row .notification-background .notification,
 .control-center {
-  border: 2px solid color-mix(in srgb, var(--text-color) 45%, black);
+  border: 2px solid var(--border-dim);
   border-radius: calc(var(--border-radius) + 2px);
 }

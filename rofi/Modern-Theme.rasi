@@ -92,8 +92,8 @@ window {
     padding:          10;
     background-color: var(background);
     border:           2px;
-    border-color:     var(border-dim);   /* the inactive window border color (border-dim.rasi) */
-    border-radius:    17;                /* window rounding 15 + 2 px border */
+    border-color:     var(border-dim);
+    border-radius:    17;
     width:            420px;
 }
 mainbox {
@@ -175,4 +175,3 @@ entry {
 }
 
 @import "/home/viggo/.config/rofi/colors.rasi"
-@import "/home/viggo/.config/rofi/border-dim.rasi"
