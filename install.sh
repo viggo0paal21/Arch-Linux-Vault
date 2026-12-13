@@ -2,7 +2,7 @@
 # ==========================================================================
 #  install.sh - puts MY OWN rice from this vault onto an Arch Linux PC
 #
-#  My own setup, built and understood by me (state 10.12.2026):
+#  My own setup, built and understood by me (state 13.12.2026):
 #  Hyprland (Lua) + Waybar + rofi + kitty + fastfetch + starship + matugen,
 #  Neovim with LazyVim,
 #  GTK 3 with adw-gtk3-dark + my gtk.css, GTK 4 / libadwaita with my gtk.css.
@@ -18,9 +18,11 @@
 #     resolution, refresh rate, arrangement), the MangoHud FPS limit for your
 #     refresh rate, Waypaper -> matugen, the folder for the lock screen picture,
 #     the first accent color from the wallpaper on your screen
-#  5. small extras (bluetooth at boot, Nautilus as file manager, GTK theme)
+#  5. small extras (bluetooth at boot, Nautilus as file manager, GTK theme),
+#     "ultra low latency" in every game: builds the Vulkan layer
+#     low_latency_layer-noapi and adds its lines to /etc/environment
 #
-#  Not touched: ~/.zshrc, the SDDM theme, anything in /etc.
+#  Not touched: ~/.zshrc, the SDDM theme, anything else in /etc.
 #
 #  Usage (as your normal user, NOT with sudo), just this one line:
 #      bash <(curl -fsSL https://raw.githubusercontent.com/viggo0paal21/Arch-Linux-Vault/main/install.sh)
@@ -97,6 +99,8 @@ PACKAGES=(
     gamemode lib32-gamemode            # started automatically for game windows by performance.lua (no launch options)
     steam                              # needs the [multilib] repo
     millennium                         # Steam themes/plugins (AUR), my Quick CSS in millennium/
+    cmake vulkan-headers vulkan-utility-libraries   # to build the low latency Vulkan layer (step 5)
+    vulkan-tools                       # vulkaninfo: lll-check uses it to test if the layer loads
     flatpak                            # TIDAL (tidal-hifi) comes from Flathub, my theme in home/.var/
 )
 
@@ -117,6 +121,27 @@ MY_FPS_CAP=162                         # 170 Hz - 170² / 3600 = 162 (G-Sync sta
 # shellcheck disable=SC2016,SC2088
 WAYPAPER_POST='~/.local/bin/sddm-wallpaper $wallpaper ; matugen image $wallpaper --source-color-index 0 -q -t scheme-content'
 LOCK_PICTURE_DIR=/var/lib/sddm-wallpaper
+
+# "Ultra low latency" in every Vulkan game (also native Linux games): the layer
+# low_latency_layer-noapi, built from source (not in pacman/AUR), always on.
+# Check it in a running game with: lll-check
+LLL_REPO=https://github.com/DatCaptainHorse/low_latency_layer-noapi
+LLL_DIR="$HOME/src/low_latency_layer-noapi"
+ENV_FILE=/etc/environment
+# lines for /etc/environment (read at login, so every program gets them).
+# For every GPU:
+LOW_LATENCY_ENV=(
+    "LOW_LATENCY_LAYER=1"                # layer on (it is opt-in)
+    "LOW_LATENCY_LAYER_HOTKEY=off"       # no Shift+F10 toggle: always on
+    "LOW_LATENCY_LAYER_MODE=drain"       # wait until the GPU finished the last frame (like Reflex); fits G-Sync
+    "VKD3D_SWAPCHAIN_LATENCY_FRAMES=1"   # DX12 games (Proton): 1 frame queued instead of 3
+    "DXVK_CONFIG_FILE=__HOME__/.config/dxvk.conf"   # DX9/10/11 games (Proton): maxFrameLatency 1 (dxvk.conf)
+)
+# Only with an NVIDIA card:
+LOW_LATENCY_ENV_NVIDIA=(
+    "__GL_MaxFramesAllowed=1"            # OpenGL games: 1 frame queued
+    "PROTON_ENABLE_NVAPI=1"              # Proton games can offer NVIDIA Reflex
+)
 
 # The old AI rice (Quickshell shell "oled-bw" and its helpers): on a PC that
 # still has it, these would keep it running or get in the way of this rice.
@@ -146,7 +171,7 @@ for arg in "$@"; do
     case "$arg" in
         --yes|-y)      ASSUME_YES=1 ;;
         --no-packages) DO_PACKAGES=0 ;;
-        -h|--help)     sed -n '2,33p' "$SCRIPT" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help)     sed -n '2,38p' "$SCRIPT" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *)             echo "unknown option: $arg (see --help)"; exit 1 ;;
     esac
 done
@@ -233,6 +258,45 @@ set_ini_key() {        # set_ini_key <file> <key> <value>
             /^\[Settings\]/ { print k " = " v }' "$1" > "$TMP_FILE"
     fi
     cat "$TMP_FILE" > "$1"
+}
+
+# is there an NVIDIA graphics card? (PCI vendor 0x10de)
+has_nvidia() {
+    local v
+    # one file at a time: with nullglob and no card, grep would wait for the keyboard
+    for v in /sys/class/drm/card*/device/vendor; do
+        grep -qsx '0x10de' "$v" && return 0
+    done
+    return 1
+}
+
+# adds KEY=value to /etc/environment if KEY isn't set there yet (an existing
+# line is left exactly as it is); the first change backs the file up once
+ENV_ADDED=0
+env_line() {           # env_line KEY=value
+    local key="${1%%=*}" now
+    if grep -qs "^${key}=" "$ENV_FILE"; then
+        now="$(grep -m1 "^${key}=" "$ENV_FILE")"
+        if [ "$now" = "$1" ]; then
+            info "$ENV_FILE: $key already set, left as it is"
+        else
+            warn "$ENV_FILE has $now, the vault would set $1 (left as it is: check it)"
+        fi
+        return 0
+    fi
+    if [ "$ENV_ADDED" -eq 0 ]; then
+        if [ -e "$ENV_FILE" ] && [ ! -e "$ENV_FILE.bak-lowlatency" ]; then
+            sudo cp -a "$ENV_FILE" "$ENV_FILE.bak-lowlatency" \
+                && info "backup: $ENV_FILE.bak-lowlatency"
+        fi
+        # the file has to end with a line break before something is added
+        if [ -s "$ENV_FILE" ] && [ -n "$(tail -c1 "$ENV_FILE")" ]; then
+            echo | sudo tee -a "$ENV_FILE" >/dev/null
+        fi
+    fi
+    printf '%s\n' "$1" | sudo tee -a "$ENV_FILE" >/dev/null
+    ENV_ADDED=$((ENV_ADDED + 1))
+    info "$ENV_FILE: added $1"
 }
 
 # everything of the old AI rice that is on this PC, one path (relative to ~) per line
@@ -466,8 +530,8 @@ info "Home:    $HOME"
 info "2. old AI rice (Quickshell & co.) still there: moved into the backup (asks first)"
 info "3. copy my config files (old versions go to $BACKUP; another Neovim config that is not LazyVim is moved there as a whole)"
 info "4. fit to this PC: monitors in hyprland.lua, MangoHud FPS limit, Waypaper -> matugen, lock screen picture folder, first accent color"
-info "5. extras: bluetooth at boot, your user into the group gamemode, Nautilus as file manager, GTK theme adw-gtk3-dark, icons rice, font Inter, blueman tray icon off, font cache, Steam theme + plugin for Millennium"
-info "not touched: ~/.zshrc, the SDDM theme, /etc (only exception: the gamemode group entry)"
+info "5. extras: bluetooth at boot, your user into the group gamemode, Nautilus as file manager, GTK theme adw-gtk3-dark, icons rice, font Inter, blueman tray icon off, font cache, Steam theme + plugin for Millennium, low latency in every game (Vulkan layer + /etc/environment)"
+info "not touched: ~/.zshrc, the SDDM theme, /etc (only exceptions: the gamemode group entry and the low latency lines in /etc/environment)"
 
 if [ "$ASSUME_YES" -eq 0 ]; then
     printf '\nContinue? [y/N] '
@@ -590,9 +654,10 @@ for dir in "$VAULT"/*/; do
     done < <(find "$dir" -type f -print0)
 done
 
-# single files -> ~/.config (starship prompt, Zen as default browser)
+# single files -> ~/.config (starship prompt, Zen as default browser, DXVK low latency)
 put_file "$VAULT/starship.toml" "$HOME/.config/starship.toml"
 put_file "$VAULT/mimeapps.list" "$HOME/.config/mimeapps.list"
+put_file "$VAULT/dxvk.conf" "$HOME/.config/dxvk.conf"
 
 # home/ -> ~ (scripts in ~/.local/bin, Zen starter in ~/.local/share/applications, Flatpak overrides,
 #            icon theme rice in ~/.local/share/icons)
@@ -696,6 +761,44 @@ if [ -d /usr/lib/millennium ]; then   # Millennium is installed (millennium or m
         rm -f "$stlt.tmp"
         warn "could not download the Steam plugin Steam Linux Transparency"
     fi
+fi
+
+# "Ultra low latency" in every game: Vulkan layer low_latency_layer-noapi (built from
+# source) + its lines in /etc/environment. Check it in a running game with: lll-check
+if [ "$DO_PACKAGES" -eq 1 ]; then
+    # the AUR package has the same layer name: Vulkan would load only one of the two
+    if pacman -Q vulkan-low-latency-layer >/dev/null 2>&1; then
+        warn "vulkan-low-latency-layer (AUR) is installed and has the same layer name as low_latency_layer-noapi"
+        warn "  remove it: sudo pacman -Rns vulkan-low-latency-layer"
+    fi
+    if [ -d "$LLL_DIR/.git" ]; then
+        git -C "$LLL_DIR" pull --ff-only >/dev/null 2>&1 || warn "could not update $LLL_DIR, building the copy that is there"
+    else
+        mkdir -p "$(dirname "$LLL_DIR")"
+        git clone --depth 1 "$LLL_REPO" "$LLL_DIR" >/dev/null 2>&1 || warn "could not download low_latency_layer-noapi"
+    fi
+    if [ -f "$LLL_DIR/CMakeLists.txt" ]; then
+        if cmake -S "$LLL_DIR" -B "$LLL_DIR/build" >/dev/null \
+            && cmake --build "$LLL_DIR/build" >/dev/null \
+            && sudo cmake --install "$LLL_DIR/build" >/dev/null; then
+            info "low latency layer built and installed (/usr/local, source in $LLL_DIR)"
+        else
+            warn "could not build the low latency layer, see the output above"
+        fi
+    fi
+fi
+for line in "${LOW_LATENCY_ENV[@]}"; do
+    env_line "${line//__HOME__/$HOME}"
+done
+if has_nvidia; then
+    for line in "${LOW_LATENCY_ENV_NVIDIA[@]}"; do
+        env_line "$line"
+    done
+else
+    info "no NVIDIA card: __GL_MaxFramesAllowed and PROTON_ENABLE_NVAPI not set"
+fi
+if [ "$ENV_ADDED" -gt 0 ]; then
+    info "$ENV_ADDED low latency lines added to $ENV_FILE (active after the next login)"
 fi
 
 say "Done"

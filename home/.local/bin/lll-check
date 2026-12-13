@@ -1,0 +1,163 @@
+#!/usr/bin/env bash
+# lll-check - prueft, ob low_latency_layer im fokussierten Spiel laeuft,
+# und sucht die Ursache, wenn nicht.
+# Aufruf: lll-check [Sekunden]
+#   Sekunden = Wartezeit, um ins Spiel zu wechseln (Standard: 5)
+
+LIB='libVkLayer_KORTHOS_LowLatency.so'
+JSON='low_latency_layer.json'
+wartezeit="${1:-5}"
+
+echo "Wechsle jetzt ins Spiel - ich schaue in ${wartezeit} s nach ..."
+sleep "$wartezeit"
+
+info=$(hyprctl activewindow)
+fenster_pid=$(awk '/^[[:space:]]*pid:/ {print $2; exit}' <<< "$info")
+fenster_titel=$(awk -F': ' '/^[[:space:]]*title:/ {print $2; exit}' <<< "$info")
+
+if [[ -z "$fenster_pid" || "$fenster_pid" -le 0 ]]; then
+    echo "Kein fokussiertes Fenster gefunden."
+    exit 1
+fi
+
+# Alle Kindprozesse einsammeln (gamescope startet das Spiel als Kind).
+kinder() {
+    local k
+    for k in $(pgrep -P "$1"); do
+        echo "$k"
+        kinder "$k"
+    done
+}
+
+# Wert einer Umgebungsvariable eines Prozesses
+env_von() {
+    tr '\0' '\n' < "/proc/$1/environ" 2>/dev/null | sed -n "s/^$2=//p" | head -n1
+}
+
+# 32 oder 64 Bit (ELF-Klasse: Byte 5 = 1 -> 32, 2 -> 64)
+elf_bits() {
+    case "$(od -An -t u1 -j4 -N1 "$1" 2>/dev/null | tr -d ' ')" in
+        1) echo 32 ;;
+        2) echo 64 ;;
+        *) echo "?" ;;
+    esac
+}
+
+diagnose() {
+    local pid="$1"
+    echo
+    echo "--- Diagnose fuer PID ${pid} ---"
+
+    # 1. Schalter in der Umgebung des Spiels
+    local an aus
+    an=$(env_von "$pid" LOW_LATENCY_LAYER)
+    aus=$(env_von "$pid" DISABLE_LOW_LATENCY_LAYER)
+    if [[ "$an" == "1" ]]; then
+        echo "[ok]     LOW_LATENCY_LAYER=1 ist im Spiel gesetzt"
+    elif [[ -z "$an" ]]; then
+        echo "[FEHLER] LOW_LATENCY_LAYER fehlt in der Umgebung des Spiels"
+        echo "         -> /etc/environment pruefen, danach neu starten (nicht nur Steam neu starten)"
+    else
+        echo "[FEHLER] LOW_LATENCY_LAYER='${an}' - muss genau 1 sein (keine Anfuehrungszeichen/Leerzeichen)"
+    fi
+    [[ -n "$aus" ]] && echo "[FEHLER] DISABLE_LOW_LATENCY_LAYER='${aus}' ist gesetzt - der schaltet den Layer ab"
+
+    # 2. Steam-Runtime-Container?
+    if tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | grep -q '^PRESSURE_VESSEL\|^container='; then
+        echo "[info]   Spiel laeuft im Steam-Linux-Runtime-Container"
+    fi
+
+    # 3. Findet der Vulkan-Loader die Layer-Datei? (gleiche Suchpfade wie der Loader)
+    local data_dirs config_dirs home dir gefunden=""
+    data_dirs=$(env_von "$pid" XDG_DATA_DIRS);     data_dirs=${data_dirs:-/usr/local/share:/usr/share}
+    config_dirs=$(env_von "$pid" XDG_CONFIG_DIRS); config_dirs=${config_dirs:-/etc/xdg}
+    home=$(env_von "$pid" HOME);                   home=${home:-$HOME}
+    local -a suchpfade=()
+    IFS=':' read -ra teile <<< "$config_dirs"
+    for dir in "${teile[@]}"; do suchpfade+=("$dir/vulkan/implicit_layer.d"); done
+    suchpfade+=("/etc/vulkan/implicit_layer.d")
+    IFS=':' read -ra teile <<< "$data_dirs"
+    for dir in "${teile[@]}"; do suchpfade+=("$dir/vulkan/implicit_layer.d"); done
+    suchpfade+=("$home/.local/share/vulkan/implicit_layer.d")
+
+    for dir in "${suchpfade[@]}"; do
+        [[ -f "$dir/$JSON" ]] && { gefunden="$dir/$JSON"; break; }
+    done
+
+    if [[ -n "$gefunden" ]]; then
+        echo "[ok]     Layer-Datei gefunden: $gefunden"
+    else
+        echo "[FEHLER] Layer-Datei ${JSON} liegt in keinem Suchpfad des Spiels"
+        echo "         XDG_DATA_DIRS des Spiels: ${data_dirs}"
+        local irgendwo
+        irgendwo=$(ls /usr/local/share/vulkan/implicit_layer.d/$JSON /usr/share/vulkan/implicit_layer.d/$JSON 2>/dev/null | head -n1)
+        if [[ -n "$irgendwo" ]]; then
+            echo "         Sie liegt aber hier: ${irgendwo} -> dieser Ordner fehlt in XDG_DATA_DIRS"
+        else
+            echo "         Sie ist gar nicht installiert -> 'sudo cmake --install build' im Layer-Ordner"
+        fi
+    fi
+
+    # 4. Bibliothek vorhanden und passende Bit-Zahl?
+    if [[ -n "$gefunden" ]]; then
+        local so spiel_bits so_bits
+        so=$(sed -n 's/.*"library_path": *"\([^"]*\)".*/\1/p' "$gefunden")
+        if [[ -f "$so" ]]; then
+            so_bits=$(elf_bits "$so")
+            spiel_bits=$(elf_bits "/proc/$pid/exe")
+            echo "[ok]     Bibliothek vorhanden: $so (${so_bits} Bit)"
+            if [[ "$spiel_bits" != "?" && "$spiel_bits" != "$so_bits" ]]; then
+                echo "[FEHLER] Spiel ist ${spiel_bits} Bit, Layer ist ${so_bits} Bit - passt nicht zusammen"
+            fi
+        else
+            echo "[FEHLER] Bibliothek fehlt: ${so:-(kein library_path in der JSON)}"
+        fi
+    fi
+
+    # 5. Lade-Test mit dem Vulkan-Loader (zeigt Fehler beim Laden der .so)
+    if command -v vulkaninfo >/dev/null; then
+        echo
+        echo "Lade-Test (vulkaninfo mit LOW_LATENCY_LAYER=1):"
+        local test
+        test=$(LOW_LATENCY_LAYER=1 VK_LOADER_DEBUG=error,warn vulkaninfo --summary 2>&1 \
+               | grep -iE 'korthos|low_latency' | sort -u | head -n 8)
+        if [[ -n "$test" ]]; then
+            sed 's/^/         /' <<< "$test"
+        else
+            echo "         (keine Zeile zum Layer - Loader sieht ihn nicht)"
+        fi
+    fi
+}
+
+echo "Fenster: ${fenster_titel} (PID ${fenster_pid})"
+
+vulkan=0
+an=0
+erster_vulkan_pid=""
+for pid in "$fenster_pid" $(kinder "$fenster_pid"); do
+    maps="/proc/$pid/maps"
+    [[ -r "$maps" ]] || continue
+    grep -q 'libvulkan' "$maps" || continue   # nur Prozesse, die Vulkan nutzen
+    vulkan=1
+    name=$(cat "/proc/$pid/comm" 2>/dev/null)
+    if grep -q "$LIB" "$maps"; then
+        an=1
+        modus=$(env_von "$pid" LOW_LATENCY_LAYER_MODE)
+        tiefe=$(env_von "$pid" LOW_LATENCY_LAYER_QUEUE_DEPTH)
+        echo "  AN   ${name} (PID ${pid}): Layer geladen | Modus: ${modus:-auto} | Warteschlange: ${tiefe:-0}"
+        [[ "$modus" == "off" ]] && echo "       Achtung: Modus 'off' = geladen, bremst aber nichts."
+    else
+        echo "  AUS  ${name} (PID ${pid}): Vulkan ja, Layer NICHT geladen"
+        [[ -z "$erster_vulkan_pid" ]] && erster_vulkan_pid="$pid"
+    fi
+done
+
+echo
+if (( an )); then
+    echo "Ergebnis: low_latency_layer LAEUFT in diesem Spiel."
+elif (( vulkan )); then
+    echo "Ergebnis: Spiel nutzt Vulkan, aber der Layer ist NICHT geladen."
+    diagnose "$erster_vulkan_pid"
+else
+    echo "Ergebnis: Kein Vulkan gefunden - das Spiel nutzt wohl OpenGL. Der Layer wirkt nur bei Vulkan."
+fi
