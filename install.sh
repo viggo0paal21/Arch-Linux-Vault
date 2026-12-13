@@ -61,9 +61,10 @@ PACKAGES=(
     # terminal
     fastfetch starship
     btop                               # system monitor; theme "matugen" in the accent color (btop/, matugen/templates/btop.theme)
-    # fonts: JetBrainsMono Nerd Font Propo everywhere (Waybar, rofi, GTK, Qt, hyprlock, Discord, riceoverview,
-    # icons included), the normal JetBrainsMono Nerd Font in kitty; Noto as fallback
-    fontconfig noto-fonts ttf-jetbrains-mono-nerd
+    # fonts: Inter for the interface (Waybar, rofi, GTK, Qt, hyprlock, Discord, riceoverview) with
+    # JetBrainsMono Nerd Font Propo behind it for the icons, the normal JetBrainsMono Nerd Font in kitty;
+    # Noto as fallback
+    fontconfig noto-fonts inter-font ttf-jetbrains-mono-nerd
     # GTK and Qt look
     gtk3 gtk4 libadwaita
     adw-gtk-theme                      # GTK 3 theme adw-gtk3-dark (looks like libadwaita)
@@ -465,7 +466,7 @@ info "Home:    $HOME"
 info "2. old AI rice (Quickshell & co.) still there: moved into the backup (asks first)"
 info "3. copy my config files (old versions go to $BACKUP; another Neovim config that is not LazyVim is moved there as a whole)"
 info "4. fit to this PC: monitors in hyprland.lua, MangoHud FPS limit, Waypaper -> matugen, lock screen picture folder, first accent color"
-info "5. extras: bluetooth at boot, your user into the group gamemode, Nautilus as file manager, GTK theme adw-gtk3-dark, icons rice, font JetBrainsMono Nerd Font Propo, blueman tray icon off, font cache, Steam theme + plugin for Millennium"
+info "5. extras: bluetooth at boot, your user into the group gamemode, Nautilus as file manager, GTK theme adw-gtk3-dark, icons rice, font Inter, blueman tray icon off, font cache, Steam theme + plugin for Millennium"
 info "not touched: ~/.zshrc, the SDDM theme, /etc (only exception: the gamemode group entry)"
 
 if [ "$ASSUME_YES" -eq 0 ]; then
@@ -665,9 +666,9 @@ if command -v gsettings >/dev/null; then
         && gsettings set org.gnome.desktop.interface cursor-theme 'breeze_cursors' 2>/dev/null \
         && gsettings set org.gnome.desktop.interface cursor-size 24 2>/dev/null \
         && gsettings set org.gnome.desktop.interface icon-theme 'rice' 2>/dev/null \
-        && gsettings set org.gnome.desktop.interface font-name 'JetBrainsMono Nerd Font Propo 11' 2>/dev/null \
+        && gsettings set org.gnome.desktop.interface font-name 'Inter 11' 2>/dev/null \
         && gsettings set org.gnome.desktop.interface monospace-font-name 'JetBrainsMono Nerd Font 11' 2>/dev/null \
-        && info "GTK: theme adw-gtk3-dark, dark mode, cursor breeze_cursors 24, icons rice (white folders), font JetBrainsMono Nerd Font Propo 11"
+        && info "GTK: theme adw-gtk3-dark, dark mode, cursor breeze_cursors 24, icons rice (white folders), font Inter 11"
     # no blueman icon in the tray (Waybar has its own bluetooth module); blueman-applet keeps running
     gsettings set org.blueman.general plugin-list '["!StatusNotifierItem"]' 2>/dev/null \
         && info "blueman tray icon off"

@@ -11,7 +11,7 @@
 
 body {
     /* Schrift wie im Rest vom Rice */
-    --font: 'JetBrainsMono Nerd Font Propo';
+    --font: 'Inter';
     --code-font: 'JetBrains Mono Nerd Font';
     font-weight: 400;
 

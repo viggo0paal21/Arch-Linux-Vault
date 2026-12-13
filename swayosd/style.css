@@ -15,7 +15,7 @@ window#osd #container {
 window#osd image,
 window#osd label {
     color: @accent;
-    font-family: "JetBrainsMono Nerd Font Propo", "JetBrainsMono Nerd Font Propo";
+    font-family: "Inter", "JetBrainsMono Nerd Font Propo";
     font-size: 13px;
     font-weight: 600;
 }
