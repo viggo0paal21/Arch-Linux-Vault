@@ -4,6 +4,7 @@
 #
 #  My own setup, built and understood by me (state 10.12.2026):
 #  Hyprland (Lua) + Waybar + rofi + kitty + fastfetch + starship + matugen,
+#  Neovim with LazyVim,
 #  GTK 3 with adw-gtk3-dark + my gtk.css, GTK 4 / libadwaita with my gtk.css.
 #  The old AI-made rice is in legacy-ai/, installed by legacy-ai-help-version.sh.
 #
@@ -11,7 +12,8 @@
 #  2. old AI rice still there (Quickshell & co.)? Moves it into the backup
 #     folder so it can't start anymore (asks first, nothing is deleted)
 #  3. backs up every file it is about to replace, then copies my config files;
-#     my home folder (/home/viggo) in them becomes your home folder
+#     my home folder (/home/viggo) in them becomes your home folder; another
+#     Neovim config (not LazyVim) is moved into the backup as a whole
 #  4. fits the rice to this PC: your monitors in hyprland.lua (outputs,
 #     resolution, refresh rate, arrangement), the MangoHud FPS limit for your
 #     refresh rate, Waypaper -> matugen, the folder for the lock screen picture,
@@ -59,10 +61,9 @@ PACKAGES=(
     # terminal
     fastfetch starship
     btop                               # system monitor; theme "matugen" in the accent color (btop/, matugen/templates/btop.theme)
-    # fonts: JetBrainsMono Nerd Font Propo everywhere (Waybar, rofi, GTK, Qt, hyprlock, Discord, icons
-    # included), the normal JetBrainsMono Nerd Font in kitty; Noto as fallback; Inter only for
-    # riceoverview's previews
-    fontconfig noto-fonts inter-font ttf-jetbrains-mono-nerd
+    # fonts: JetBrainsMono Nerd Font Propo everywhere (Waybar, rofi, GTK, Qt, hyprlock, Discord, riceoverview,
+    # icons included), the normal JetBrainsMono Nerd Font in kitty; Noto as fallback
+    fontconfig noto-fonts ttf-jetbrains-mono-nerd
     # GTK and Qt look
     gtk3 gtk4 libadwaita
     adw-gtk-theme                      # GTK 3 theme adw-gtk3-dark (looks like libadwaita)
@@ -75,11 +76,17 @@ PACKAGES=(
     code                               # Code - OSS, my editor
     matugen                            # accent color from the wallpaper (config + templates in matugen/)
     imagemagick                        # magick: paints the fastfetch logo in the accent color (fastfetch/logo-color.sh)
-    python-gobject                     # riceoverview (overview of the rice, ~/.local/bin/riceoverview)
+    python-gobject                     # riceoverview (overview of the rice, ~/.local/bin/riceoverview; GTK 4 for Python)
     python                             # the folder icon scripts (make.py / make-accent.py, run by matugen)
     imv                                # image viewer (default for JPEG/PNG in mimeapps.list)
     mpv                                # video player (default for MP4 in mimeapps.list)
     micro                              # terminal editor (default for empty files in mimeapps.list)
+    # Neovim with LazyVim (config in nvim/; the first start of nvim downloads LazyVim and the plugins)
+    neovim
+    git curl unzip                     # lazy.nvim clones the plugins with git; curl + unzip for downloads (blink.cmp, Mason)
+    gcc tree-sitter-cli                # nvim-treesitter builds its language parsers
+    fzf ripgrep fd                     # LazyVim's pickers: find files (Space Space), search text (Space /)
+    lazygit                            # git in Neovim (Space g g)
     discord                            # Vencord for the glass themes in Vencord/themes: official installer, see the end
     zen-browser-bin                    # starts through XWayland, see home/.local/share/applications/zen.desktop
     arch-update                        # update icon in the tray (hypr/system.lua)
@@ -456,7 +463,7 @@ info "Vault:   $VAULT"
 info "Home:    $HOME"
 [ "$DO_PACKAGES" -eq 1 ] && info "1. install programs (pacman --needed, AUR via yay)"
 info "2. old AI rice (Quickshell & co.) still there: moved into the backup (asks first)"
-info "3. copy my config files (old versions go to $BACKUP)"
+info "3. copy my config files (old versions go to $BACKUP; another Neovim config that is not LazyVim is moved there as a whole)"
 info "4. fit to this PC: monitors in hyprland.lua, MangoHud FPS limit, Waypaper -> matugen, lock screen picture folder, first accent color"
 info "5. extras: bluetooth at boot, your user into the group gamemode, Nautilus as file manager, GTK theme adw-gtk3-dark, icons rice, font JetBrainsMono Nerd Font Propo, blueman tray icon off, font cache, Steam theme + plugin for Millennium"
 info "not touched: ~/.zshrc, the SDDM theme, /etc (only exception: the gamemode group entry)"
@@ -551,6 +558,19 @@ fi
 
 say "3. Copying files"
 [ "$HOME" != "$OLD_HOME" ] && info "your home folder is $HOME: $OLD_HOME in my configs is changed to it"
+
+# another Neovim config (no lazyvim.json = not LazyVim): its files would mix with mine,
+# so it is moved into the backup as a whole, with its plugins and data (nothing is deleted)
+OLD_NVIM=0
+if [ -d "$HOME/.config/nvim" ] && [ ! -e "$HOME/.config/nvim/lazyvim.json" ]; then
+    for rel in .config/nvim .local/share/nvim .local/state/nvim .cache/nvim; do
+        [ -e "$HOME/$rel" ] || continue
+        mkdir -p "$BACKUP/old-nvim/$(dirname "$rel")"
+        mv "$HOME/$rel" "$BACKUP/old-nvim/$rel"
+    done
+    OLD_NVIM=1
+    info "another Neovim config was there: moved to $BACKUP/old-nvim (config, plugins, data)"
+fi
 
 # monitor lines an earlier run of this script wrote (used when the monitors can't be read now)
 PREV_MONITORS=""
@@ -678,10 +698,11 @@ if [ -d /usr/lib/millennium ]; then   # Millennium is installed (millennium or m
 fi
 
 say "Done"
-[ "$BACKED_UP" -gt 0 ] || [ "${#OLD_FOUND[@]}" -gt 0 ] && info "backup of everything replaced or moved: $BACKUP"
+[ "$BACKED_UP" -gt 0 ] || [ "${#OLD_FOUND[@]}" -gt 0 ] || [ "$OLD_NVIM" -eq 1 ] && info "backup of everything replaced or moved: $BACKUP"
 info "Log out and back in (or reboot) so Hyprland, Waybar and the environment variables load."
 info "Accent color: put pictures into ~/Wallpapers and pick one in Waypaper; matugen then colors the whole rice."
 info "Overview of every keybind and feature: riceoverview"
+info "Neovim: the first start of nvim downloads LazyVim and its plugins (needs internet, takes a moment)."
 [ "$HOME" != "$OLD_HOME" ] && info "The lock screen shows my picture (~/.config/hypr/avatar.png): replace it with yours (same name)."
 info "Discord glass: close Discord, then install Vencord with the official installer (newest version):"
 info "  curl -L -o ~/vencord-installer https://github.com/Vencord/Installer/releases/latest/download/VencordInstallerCli-linux && chmod +x ~/vencord-installer && ~/vencord-installer -install"
