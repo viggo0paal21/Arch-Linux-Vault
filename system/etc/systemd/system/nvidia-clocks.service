@@ -1,0 +1,11 @@
+[Unit]
+Description=NVIDIA maximale Leistung
+Wants=nvidia-persistenced.service
+After=nvidia-persistenced.service suspend.target hibernate.target nvidia-resume.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/nvidia-maxperf.sh
+
+[Install]
+WantedBy=multi-user.target suspend.target hibernate.target

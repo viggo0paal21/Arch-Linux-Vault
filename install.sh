@@ -8,21 +8,29 @@
 #  GTK 3 with adw-gtk3-dark + my gtk.css, GTK 4 / libadwaita with my gtk.css.
 #  The old AI-made rice is in legacy-ai/, installed by legacy-ai-help-version.sh.
 #
-#  1. installs the programs my configs need (pacman --needed, AUR via yay)
+#  1. pacman.conf: [multilib] (Steam, lib32-*), Color, ParallelDownloads;
+#     makepkg builds on all CPU cores; then installs the programs my configs
+#     need (pacman --needed, AUR via yay)
 #  2. old AI rice still there (Quickshell & co.)? Moves it into the backup
 #     folder so it can't start anymore (asks first, nothing is deleted)
 #  3. backs up every file it is about to replace, then copies my config files;
 #     my home folder (/home/viggo) in them becomes your home folder; another
-#     Neovim config (not LazyVim) is moved into the backup as a whole
+#     Neovim config (not LazyVim) is moved into the backup as a whole;
+#     also ~/.zshrc (your old one goes into the backup)
 #  4. fits the rice to this PC: your monitors in hyprland.lua (outputs,
 #     resolution, refresh rate, arrangement), the MangoHud FPS limit for your
 #     refresh rate, Waypaper -> matugen, the folder for the lock screen picture,
 #     the first accent color from the wallpaper on your screen
-#  5. small extras (bluetooth at boot, Nautilus as file manager, GTK theme),
-#     "ultra low latency" in every game: builds the Vulkan layer
-#     low_latency_layer-noapi and adds its lines to /etc/environment
+#  5. system (as root, every replaced file backed up as <file>.bak-rice):
+#     my SDDM login theme, MangoHud + low latency lines in /etc/environment,
+#     the low latency Vulkan layer, zsh as login shell, sysctl, earlyoom,
+#     zram, GPU always at full speed (NVIDIA or AMD), services
+#  6. apps and extras: glass in Zen, Discord (Vencord is installed),
+#     Steam (Millennium) and TIDAL switched on; bluetooth at boot, Nautilus as
+#     file manager, GTK theme, fonts
 #
-#  Not touched: ~/.zshrc, the SDDM theme, anything else in /etc.
+#  Not copied (would break another PC): fstab, boot/kernel settings,
+#  hostname, users, keyboard layout and language, network/DNS/VPN/firewall.
 #
 #  Usage (as your normal user, NOT with sudo), just this one line:
 #      bash <(curl -fsSL https://raw.githubusercontent.com/viggo0paal21/Arch-Linux-Vault/main/install.sh)
@@ -100,12 +108,19 @@ PACKAGES=(
     steam                              # needs the [multilib] repo
     millennium                         # Steam themes/plugins (AUR), my Quick CSS in millennium/
     cmake vulkan-headers vulkan-utility-libraries   # to build the low latency Vulkan layer (step 5)
+    earlyoom                           # kills the biggest program before the PC freezes when RAM runs out (system/etc/default/earlyoom)
+    zram-generator                     # compressed swap in RAM (system/etc/systemd/zram-generator.conf)
+    # login screen and shell
+    sddm                               # login screen, my theme "rice" (system/usr/share/sddm/themes/rice)
+    zsh zsh-autosuggestions zsh-syntax-highlighting   # my shell (home/.zshrc)
+    eza                                # ls / ll / tree in ~/.zshrc
+    fetch-git                          # rotating 3D logo (alias fetch in ~/.zshrc, AUR)
     vulkan-tools                       # vulkaninfo: lll-check uses it to test if the layer loads
     flatpak                            # TIDAL (tidal-hifi) comes from Flathub, my theme in home/.var/
 )
 
 # Vault folders that are NOT ~/.config folders
-SKIP_DIRS=(home legacy-ai)
+SKIP_DIRS=(home legacy-ai system zen-profile)
 
 # My home folder. Some configs have it written in them (hyprlock avatar,
 # fastfetch logo, Waybar/rofi/swayosd imports, qt6ct, GTK bookmarks). While
@@ -130,7 +145,11 @@ LLL_DIR="$HOME/src/low_latency_layer-noapi"
 ENV_FILE=/etc/environment
 # lines for /etc/environment (read at login, so every program gets them).
 # For every GPU:
-LOW_LATENCY_ENV=(
+ENV_LINES=(
+    "MANGOHUD=1"                         # MangoHud in every game (FPS limit, vsync from MangoHud/)
+    "MANGOHUD_DLSYM=1"                   # MangoHud also in OpenGL games ...
+    'LD_PRELOAD=/usr/$LIB/mangohud/libMangoHud_opengl.so'   # ... without launch options ($LIB = lib or lib32)
+    "MANGOHUD_CONFIG=read_cfg,no_display,legacy_layout=1"   # read MangoHud.conf, overlay hidden (Shift+F12)
     "LOW_LATENCY_LAYER=1"                # layer on (it is opt-in)
     "LOW_LATENCY_LAYER_HOTKEY=off"       # no Shift+F10 toggle: always on
     "LOW_LATENCY_LAYER_MODE=drain"       # wait until the GPU finished the last frame (like Reflex); fits G-Sync
@@ -138,7 +157,8 @@ LOW_LATENCY_ENV=(
     "DXVK_CONFIG_FILE=__HOME__/.config/dxvk.conf"   # DX9/10/11 games (Proton): maxFrameLatency 1 (dxvk.conf)
 )
 # Only with an NVIDIA card:
-LOW_LATENCY_ENV_NVIDIA=(
+ENV_LINES_NVIDIA=(
+    "__GL_SYNC_TO_VBLANK=1"              # OpenGL vsync (with G-Sync below the FPS limit = no tearing)
     "__GL_MaxFramesAllowed=1"            # OpenGL games: 1 frame queued
     "PROTON_ENABLE_NVAPI=1"              # Proton games can offer NVIDIA Reflex
 )
@@ -171,7 +191,7 @@ for arg in "$@"; do
     case "$arg" in
         --yes|-y)      ASSUME_YES=1 ;;
         --no-packages) DO_PACKAGES=0 ;;
-        -h|--help)     sed -n '2,38p' "$SCRIPT" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help)     sed -n '2,46p' "$SCRIPT" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *)             echo "unknown option: $arg (see --help)"; exit 1 ;;
     esac
 done
@@ -260,18 +280,22 @@ set_ini_key() {        # set_ini_key <file> <key> <value>
     cat "$TMP_FILE" > "$1"
 }
 
-# is there an NVIDIA graphics card? (PCI vendor 0x10de)
-has_nvidia() {
+# graphics cards (PCI vendor in /sys/class/drm/card*/device/vendor)
+SYS_DRM="${SYS_DRM:-/sys/class/drm}"
+has_gpu() {            # has_gpu <vendor id>: 0x10de = NVIDIA, 0x1002 = AMD
     local v
     # one file at a time: with nullglob and no card, grep would wait for the keyboard
-    for v in /sys/class/drm/card*/device/vendor; do
-        grep -qsx '0x10de' "$v" && return 0
+    for v in "$SYS_DRM"/card*/device/vendor; do
+        grep -qsx "$1" "$v" && return 0
     done
     return 1
 }
+has_nvidia() { has_gpu 0x10de; }
+has_amd()    { has_gpu 0x1002; }
 
 # adds KEY=value to /etc/environment if KEY isn't set there yet (an existing
 # line is left exactly as it is); the first change backs the file up once
+VENCORD_MANUAL=0
 ENV_ADDED=0
 env_line() {           # env_line KEY=value
     local key="${1%%=*}" now
@@ -297,6 +321,360 @@ env_line() {           # env_line KEY=value
     printf '%s\n' "$1" | sudo tee -a "$ENV_FILE" >/dev/null
     ENV_ADDED=$((ENV_ADDED + 1))
     info "$ENV_FILE: added $1"
+}
+
+# ---- system files (as root) ----------------------------------------------
+
+# puts a prepared file to a system path; an existing different file is kept
+# once as <file>.bak-rice next to it (that name is never read by the programs)
+SYS_CHANGED=0
+sys_install() {        # sys_install <prepared file> </absolute/target> [mode]
+    local src="$1" dst="$2" mode="${3:-644}"
+    if [ -e "$dst" ] && sudo cmp -s "$src" "$dst"; then
+        return 0
+    fi
+    if [ -e "$dst" ] && [ ! -e "$dst.bak-rice" ]; then
+        sudo cp -a "$dst" "$dst.bak-rice"
+    fi
+    sudo install -D -m "$mode" "$src" "$dst"
+    SYS_CHANGED=$((SYS_CHANGED + 1))
+    info "  $dst"
+}
+
+# vault file system/<path> -> /<path> (my home folder in it becomes yours)
+sys_put() {            # sys_put <path under system/> [mode]
+    home_fixed "$VAULT/system/$1" "$TMP_FILE"
+    sys_install "$TMP_FILE" "/$1" "${2:-644}"
+}
+
+# systemctl as root, quiet; a failure is only a warning
+sysd() {               # sysd <enable|enable --now|restart ...> <unit>
+    sudo systemctl "$@" >/dev/null 2>&1
+}
+
+# pacman.conf: [multilib] on (steam, lib32-mangohud, lib32-gamemode are only there),
+# Color and ParallelDownloads like on my PC. A value you set yourself stays.
+fit_pacman_conf() {
+    local f=/etc/pacman.conf
+    [ -f "$f" ] || return 0
+    cp "$f" "$TMP_FILE"
+    sed -i -E '/^#[[:space:]]*\[multilib\][[:space:]]*$/,/^#[[:space:]]*Include/ s/^#[[:space:]]*//' "$TMP_FILE"
+    sed -i -E 's/^#[[:space:]]*Color[[:space:]]*$/Color/' "$TMP_FILE"
+    sed -i -E 's/^#[[:space:]]*ParallelDownloads[[:space:]]*=.*/ParallelDownloads = 5/' "$TMP_FILE"
+    if cmp -s "$TMP_FILE" "$f"; then
+        info "pacman.conf: [multilib], Color, ParallelDownloads already on"
+        return 0
+    fi
+    [ -e "$f.bak-rice" ] || sudo cp -a "$f" "$f.bak-rice"
+    sudo install -m 644 "$TMP_FILE" "$f"
+    info "pacman.conf: [multilib] on (Steam, lib32-*), Color, ParallelDownloads = 5 (old one: $f.bak-rice)"
+}
+
+# AUR packages build on every CPU core (like MAKEFLAGS in my makepkg.conf)
+fit_makepkg() {
+    local files=(/etc/makepkg.conf /etc/makepkg.conf.d/*.conf)
+    if grep -qsE '^[[:space:]]*MAKEFLAGS=.*-j' "${files[@]}"; then
+        info "makepkg: MAKEFLAGS already set"
+        return 0
+    fi
+    # shellcheck disable=SC2016  # $(nproc) is meant for makepkg, not for this script
+    printf '%s\n' '# install.sh (Arch-Linux-Vault): build AUR packages on every CPU core' 'MAKEFLAGS="-j$(nproc)"' > "$TMP_FILE"
+    sudo install -D -m 644 "$TMP_FILE" /etc/makepkg.conf.d/rice.conf \
+        && info "makepkg: builds on every CPU core (/etc/makepkg.conf.d/rice.conf)"
+}
+
+# my SDDM login theme "rice" + /etc/sddm.conf selecting it
+fit_sddm() {
+    local f
+    if [ ! -d /usr/share/sddm ]; then
+        info "SDDM is not installed: login theme skipped"
+        return 0
+    fi
+    for f in Main.qml metadata.desktop avatar.png background.jpg; do
+        sys_put "usr/share/sddm/themes/rice/$f"
+    done
+    # theme.conf: on someone else's PC no avatar file = the account picture of that user
+    home_fixed "$VAULT/system/usr/share/sddm/themes/rice/theme.conf" "$TMP_FILE"
+    [ "$ME" != "$(basename "$OLD_HOME")" ] && sed -i 's/^avatar=.*/avatar=/' "$TMP_FILE"
+    sys_install "$TMP_FILE" /usr/share/sddm/themes/rice/theme.conf
+    # /etc/sddm.conf wins over sddm.conf.d: Current=rice there. Other themes put a
+    # virtual keyboard over the login screen (InputMethod / GreeterEnvironment): off
+    if [ -f /etc/sddm.conf ]; then
+        cp /etc/sddm.conf "$TMP_FILE"
+        if grep -q '^Current=' "$TMP_FILE"; then
+            sed -i 's/^Current=.*/Current=rice/' "$TMP_FILE"
+        elif grep -q '^\[Theme\]' "$TMP_FILE"; then
+            sed -i '/^\[Theme\]/a Current=rice' "$TMP_FILE"
+        else
+            printf '\n[Theme]\nCurrent=rice\n' >> "$TMP_FILE"
+        fi
+        sed -i -e 's/^InputMethod=.*/InputMethod=/' -e 's/^GreeterEnvironment=/#GreeterEnvironment=/' "$TMP_FILE"
+        sys_install "$TMP_FILE" /etc/sddm.conf
+    else
+        sys_put etc/sddm.conf
+    fi
+    sys_put etc/sddm.conf.d/session-log.conf
+    if sysd enable sddm.service; then
+        info "SDDM: theme rice, starts at boot"
+    else
+        warn "SDDM: theme rice is set, but SDDM is not enabled (another display manager is active: disable it first)"
+    fi
+}
+
+# zsh as login shell (my ~/.zshrc keeps its history in ~/.local/state/zsh)
+fit_shell() {
+    local zsh_bin shell
+    mkdir -p "$HOME/.local/state/zsh"
+    zsh_bin="$(command -v zsh || true)"
+    if [ -z "$zsh_bin" ]; then
+        warn "zsh is not installed: login shell not changed"
+        return 0
+    fi
+    shell="$(getent passwd "$ME" | cut -d: -f7)"
+    case "$shell" in
+        */zsh) info "login shell: zsh already" ;;
+        *) if sudo chsh -s "$zsh_bin" "$ME" >/dev/null; then
+               info "login shell: zsh (was ${shell:-unknown}; from the next login)"
+           else
+               warn "could not make zsh the login shell: chsh -s $zsh_bin"
+           fi ;;
+    esac
+}
+
+# graphics card always at full speed, like "Prefer maximum performance" on Windows
+fit_maxperf() {
+    local clocks gpu mem
+    if has_nvidia; then
+        clocks="$(nvidia-smi --query-gpu=clocks.max.graphics,clocks.max.memory --format=csv,noheader,nounits 2>/dev/null | head -n1 | tr -d ' ')" || true
+        gpu="${clocks%%,*}"
+        mem="${clocks##*,}"
+        if [[ "$gpu" =~ ^[0-9]+$ && "$mem" =~ ^[0-9]+$ ]]; then
+            printf '#!/bin/sh\nnvidia-smi -lgc %s,%s\nnvidia-smi -lmc %s,%s\n' "$gpu" "$gpu" "$mem" "$mem" > "$TMP_FILE"
+            sys_install "$TMP_FILE" /usr/local/bin/nvidia-maxperf.sh 755
+            sys_put etc/systemd/system/nvidia-clocks.service
+            sysd daemon-reload
+            sysd enable --now nvidia-persistenced.service || warn "nvidia-persistenced could not be enabled"
+            if sysd enable nvidia-clocks.service && sysd restart nvidia-clocks.service; then
+                info "NVIDIA: core $gpu MHz and memory $mem MHz locked to the maximum (nvidia-clocks.service)"
+            else
+                warn "NVIDIA: nvidia-clocks.service could not start (systemctl status nvidia-clocks)"
+            fi
+        else
+            warn "NVIDIA: maximum clocks not readable (nvidia-smi), full speed skipped"
+        fi
+    fi
+    if has_amd; then
+        sys_put usr/local/bin/amdgpu-maxperf.sh 755
+        sys_put etc/systemd/system/amdgpu-clocks.service
+        sysd daemon-reload
+        if sysd enable amdgpu-clocks.service && sysd restart amdgpu-clocks.service; then
+            info "AMD: highest clock level for core and memory (amdgpu-clocks.service)"
+        else
+            warn "AMD: amdgpu-clocks.service could not start (systemctl status amdgpu-clocks)"
+        fi
+    fi
+}
+
+# small system settings from my PC
+fit_system_tweaks() {
+    sys_put etc/sysctl.d/99-gaming.conf
+    sudo sysctl -q -p /etc/sysctl.d/99-gaming.conf >/dev/null 2>&1 || true
+    info "sysctl: split lock mitigation and NMI watchdog off (games stutter less)"
+    sys_put etc/modules-load.d/i2c-dev.conf
+    sudo modprobe i2c-dev >/dev/null 2>&1 || true
+    if [ -e /sys/class/powercap/intel-rapl/intel-rapl:0/energy_uj ]; then
+        sys_put etc/tmpfiles.d/intel-rapl.conf
+        sudo systemd-tmpfiles --create /etc/tmpfiles.d/intel-rapl.conf >/dev/null 2>&1 || true
+        info "Intel CPU: power readable without root (MangoHud shows the CPU watts)"
+    fi
+    sys_put etc/default/earlyoom
+    if sysd enable --now earlyoom.service; then
+        info "earlyoom: on (closes the biggest browser tab/program before RAM runs out, never Hyprland/Steam/games)"
+    fi
+    sys_put etc/systemd/zram-generator.conf
+    sysd daemon-reload
+    sysd start systemd-zram-setup@zram0.service || true
+    info "zram: compressed swap in RAM (zstd), at the latest after a reboot"
+}
+
+# the Zen profiles that are really used (installs.ini, else the default in profiles.ini)
+zen_profiles() {
+    local dir
+    for dir in "$HOME/.config/zen" "$HOME/.zen"; do
+        [ -f "$dir/profiles.ini" ] || continue
+        python3 - "$dir" <<'PY' || true
+import configparser, os, sys
+d = sys.argv[1]
+def read(name):
+    c = configparser.ConfigParser(interpolation=None, strict=False)
+    c.optionxform = str
+    c.read(os.path.join(d, name))
+    return c
+paths = []
+ins, prof = read('installs.ini'), read('profiles.ini')
+for sec in ins.sections():
+    if ins[sec].get('Default'):
+        paths.append(ins[sec]['Default'])
+if not paths:
+    for sec in prof.sections():
+        if sec.startswith('Install') and prof[sec].get('Default'):
+            paths.append(prof[sec]['Default'])
+if not paths:
+    for sec in prof.sections():
+        if prof[sec].get('Default') == '1' and prof[sec].get('Path'):
+            paths.append(prof[sec]['Path'])
+for p in dict.fromkeys(paths):
+    full = p if os.path.isabs(p) else os.path.join(d, p)
+    if os.path.isdir(full):
+        print(full)
+PY
+    done
+}
+
+# Zen glass: the mod "Transparent Zen" + its settings (zen-profile/), in every used profile
+fit_zen() {
+    local prof f rel mods=0 profs=()
+    mapfile -t profs < <(zen_profiles)
+    if [ "${#profs[@]}" -eq 0 ]; then
+        info "Zen: no profile yet (start Zen once, then run install.sh again for the glass)"
+        return 0
+    fi
+    if pgrep -x zen >/dev/null || pgrep -x zen-bin >/dev/null; then
+        warn "Zen is open: close it and run install.sh again for the glass (Zen would overwrite the mod list)"
+        return 0
+    fi
+    for prof in "${profs[@]}"; do
+        # the mod's own files
+        while IFS= read -r -d '' f; do
+            rel="${f#"$VAULT"/zen-profile/}"
+            [ "$rel" = "user.js" ] || [ "$rel" = "zen-themes.json" ] || [ "$rel" = "chrome/zen-themes.css" ] && continue
+            put_file "$f" "$prof/$rel"
+        done < <(find "$VAULT/zen-profile" -type f -print0)
+        # mod list: my mod added, mods you already have stay
+        mods="$(python3 - "$VAULT/zen-profile/zen-themes.json" "$prof/zen-themes.json" "$TMP_FILE" <<'PY'
+import json, os, sys
+mine, theirs, out = sys.argv[1:4]
+m = json.load(open(mine))
+try:
+    t = json.load(open(theirs)) if os.path.exists(theirs) else {}
+except Exception:
+    t = {}
+others = [k for k in t if k not in m]
+t.update(m)
+json.dump(t, open(out, 'w'), indent=2)
+print(len(others))
+PY
+)"
+        if [ ! -f "$prof/zen-themes.json" ] || ! python3 -c 'import json,sys; sys.exit(json.load(open(sys.argv[1])) != json.load(open(sys.argv[2])))' "$TMP_FILE" "$prof/zen-themes.json" 2>/dev/null; then
+            [ -f "$prof/zen-themes.json" ] && back_up "$prof/zen-themes.json"
+            cat "$TMP_FILE" > "$prof/zen-themes.json"
+        fi
+        # the CSS Zen builds from the mods: mine, unless you have other mods (Zen rebuilds it then)
+        if [ "$mods" = "0" ]; then
+            put_file "$VAULT/zen-profile/chrome/zen-themes.css" "$prof/chrome/zen-themes.css"
+        else
+            warn "Zen: you have $mods other mod(s); if the glass doesn't show, switch 'Transparent Zen' off and on in Zen's settings (Zen Mods)"
+        fi
+        # settings: my user_pref lines replace the same prefs, the rest of your user.js stays
+        python3 - "$VAULT/zen-profile/user.js" "$prof/user.js" "$TMP_FILE" <<'PY'
+import os, re, sys
+mine, theirs, out = sys.argv[1:4]
+BEGIN, END = '// >>> Arch-Linux-Vault (install.sh) >>>', '// <<< Arch-Linux-Vault (install.sh) <<<'
+pref = re.compile(r'^\s*user_pref\(\s*"([^"]+)"')
+m = open(mine).read().splitlines()
+names = {pref.match(l).group(1) for l in m if pref.match(l)}
+t = open(theirs).read().splitlines() if os.path.exists(theirs) else []
+keep, inside = [], False
+for l in t:
+    if l.strip() == BEGIN:
+        inside = True
+    elif l.strip() == END:
+        inside = False
+    elif not inside and not (pref.match(l) and pref.match(l).group(1) in names):
+        keep.append(l)
+while keep and not keep[-1].strip():
+    keep.pop()
+lines = keep + ([''] if keep else []) + [BEGIN] + m + [END]
+open(out, 'w').write('\n'.join(lines) + '\n')
+PY
+        if ! cmp -s "$TMP_FILE" "$prof/user.js"; then
+            [ -f "$prof/user.js" ] && back_up "$prof/user.js"
+            cat "$TMP_FILE" > "$prof/user.js"
+        fi
+        info "Zen: glass on in profile $(basename "$prof") (mod Transparent Zen, 0.6 black, blur)"
+    done
+}
+
+# sets my glass settings in an app's JSON config; a different old file goes into the backup
+json_glass() {         # json_glass <file> <vencord|millennium|tidal>
+    local f="$1" state
+    state="$(python3 - "$f" "$2" "$TMP_FILE" <<'PY'
+import json, os, sys
+f, what, out = sys.argv[1:4]
+try:
+    d = json.load(open(f)) if os.path.exists(f) else {}
+except Exception:
+    print('broken'); sys.exit(0)
+before = json.dumps(d, sort_keys=True)
+if what == 'vencord':
+    d['transparent'] = True
+    d['useQuickCss'] = True
+    t = d.setdefault('enabledThemes', [])
+    if 'glass.theme.css' not in t:
+        t.append('glass.theme.css')
+elif what == 'millennium':
+    d.setdefault('themes', {})['activeTheme'] = 'transparent-steam'
+    p = d.setdefault('plugins', {}).setdefault('enabledPlugins', [])
+    if 'steam-linux-transparency' not in p:
+        p.append('steam-linux-transparency')
+elif what == 'tidal':
+    d['theme'] = 'user:glass.css'
+    d['windowTransparency'] = True
+if json.dumps(d, sort_keys=True) == before and os.path.exists(f):
+    print('same'); sys.exit(0)
+json.dump(d, open(out, 'w'), indent=2)
+print('changed')
+PY
+)"
+    case "$state" in
+        same)    return 0 ;;
+        broken)  warn "$f is not valid JSON: left as it is"; return 1 ;;
+        changed) [ -f "$f" ] && back_up "$f"
+                 mkdir -p "$(dirname "$f")"
+                 cat "$TMP_FILE" > "$f" ;;
+    esac
+}
+
+# glass on in Discord (Vencord), Steam (Millennium) and TIDAL: what I switch on by hand
+fit_apps() {
+    local vi
+    # Discord: Vencord settings (window transparency + glass.theme.css), then Vencord itself
+    json_glass "$HOME/.config/Vencord/settings/settings.json" vencord \
+        && info "Discord: Vencord window transparency + theme glass.theme.css on"
+    if [ "$DO_PACKAGES" -eq 1 ] && pacman -Q discord >/dev/null 2>&1; then
+        vi="$(mktemp)"
+        if curl -fsSL -o "$vi" https://github.com/Vencord/Installer/releases/latest/download/VencordInstallerCli-linux \
+            && chmod +x "$vi" && timeout 300 sudo "$vi" -install -branch stable >/dev/null 2>&1; then
+            info "Discord: Vencord installed (Discord updated itself and the glass is gone? run install.sh again)"
+        else
+            warn "Vencord could not be installed by itself; do it by hand (see the end)"
+            VENCORD_MANUAL=1
+        fi
+        rm -f "$vi"
+    fi
+    # Steam: Millennium theme transparent-steam + plugin Steam Linux Transparency active
+    if pgrep -x steam >/dev/null || pgrep -x steamwebhelper >/dev/null; then
+        warn "Steam is open: close it and run install.sh again to switch on its glass (Millennium would overwrite it)"
+    elif [ -d /usr/lib/millennium ]; then
+        json_glass "$HOME/.config/millennium/config.json" millennium \
+            && info "Steam: Millennium theme transparent-steam + plugin Steam Linux Transparency active"
+    fi
+    # TIDAL: theme glass + window transparency
+    if [ -d "$HOME/.var/app/com.mastermindzh.tidal-hifi" ] || flatpak info com.mastermindzh.tidal-hifi >/dev/null 2>&1; then
+        json_glass "$HOME/.var/app/com.mastermindzh.tidal-hifi/config/tidal-hifi/config.json" tidal \
+            && info "TIDAL: theme glass + window transparency on"
+    fi
+    return 0
 }
 
 # everything of the old AI rice that is on this PC, one path (relative to ~) per line
@@ -526,12 +904,13 @@ fi
 say "Arch-Linux-Vault: my own rice"
 info "Vault:   $VAULT"
 info "Home:    $HOME"
-[ "$DO_PACKAGES" -eq 1 ] && info "1. install programs (pacman --needed, AUR via yay)"
+[ "$DO_PACKAGES" -eq 1 ] && info "1. pacman.conf ([multilib], Color, ParallelDownloads), makepkg on all cores, then install programs (pacman --needed, AUR via yay)"
 info "2. old AI rice (Quickshell & co.) still there: moved into the backup (asks first)"
-info "3. copy my config files (old versions go to $BACKUP; another Neovim config that is not LazyVim is moved there as a whole)"
+info "3. copy my config files and ~/.zshrc (old versions go to $BACKUP; another Neovim config that is not LazyVim is moved there as a whole)"
 info "4. fit to this PC: monitors in hyprland.lua, MangoHud FPS limit, Waypaper -> matugen, lock screen picture folder, first accent color"
-info "5. extras: bluetooth at boot, your user into the group gamemode, Nautilus as file manager, GTK theme adw-gtk3-dark, icons rice, font Inter, blueman tray icon off, font cache, Steam theme + plugin for Millennium, low latency in every game (Vulkan layer + /etc/environment)"
-info "not touched: ~/.zshrc, the SDDM theme, /etc (only exceptions: the gamemode group entry and the low latency lines in /etc/environment)"
+info "5. system (sudo): SDDM theme rice, MangoHud + low latency lines in /etc/environment, low latency Vulkan layer, zsh as login shell, sysctl, earlyoom, zram, GPU at full speed (NVIDIA/AMD)"
+info "6. apps and extras: glass in Zen, Discord (Vencord), Steam (Millennium), TIDAL; bluetooth, group gamemode, Nautilus, GTK theme, icons, font Inter, font cache"
+info "not copied: fstab, boot/kernel settings, hostname, users, keyboard layout + language, network/DNS/VPN/firewall"
 
 if [ "$ASSUME_YES" -eq 0 ]; then
     printf '\nContinue? [y/N] '
@@ -547,6 +926,10 @@ trap 'rm -f "$TMP_FILE"' EXIT
 
 if [ "$DO_PACKAGES" -eq 1 ]; then
     say "1. Installing programs"
+
+    # [multilib] etc. first: Steam and the lib32 packages are only there
+    fit_pacman_conf
+    fit_makepkg
 
     # full system upgrade first (-Syu). Only after that it is safe to install
     # single packages with -S (a plain -Sy + -S is a partial upgrade and breaks Arch)
@@ -708,9 +1091,65 @@ fi
 
 first_accent
 
-# ---- 5. extras -----------------------------------------------------------
+# ---- 5. system -----------------------------------------------------------
 
-say "5. Extras"
+say "5. System (as root; a replaced file is kept as <file>.bak-rice next to it)"
+
+fit_sddm
+
+# MangoHud + low latency lines in /etc/environment (the NVIDIA ones only with NVIDIA)
+for line in "${ENV_LINES[@]}"; do
+    # MangoHud for OpenGL through LD_PRELOAD only if MangoHud is there (else every program would complain)
+    if [[ "$line" == LD_PRELOAD=* ]] && [ ! -e /usr/lib/mangohud/libMangoHud_opengl.so ]; then
+        warn "MangoHud is not installed: LD_PRELOAD line left out (run install.sh again after installing mangohud)"
+        continue
+    fi
+    env_line "${line//__HOME__/$HOME}"
+done
+if has_nvidia; then
+    for line in "${ENV_LINES_NVIDIA[@]}"; do
+        env_line "$line"
+    done
+else
+    info "no NVIDIA card: __GL_SYNC_TO_VBLANK, __GL_MaxFramesAllowed and PROTON_ENABLE_NVAPI not set"
+fi
+if [ "$ENV_ADDED" -gt 0 ]; then
+    info "$ENV_ADDED lines added to $ENV_FILE (active after the next login)"
+fi
+
+# "Ultra low latency" in every game: Vulkan layer low_latency_layer-noapi, built from
+# source. Check it in a running game with: lll-check
+if [ "$DO_PACKAGES" -eq 1 ]; then
+    # the AUR package has the same layer name: Vulkan would load only one of the two
+    if pacman -Q vulkan-low-latency-layer >/dev/null 2>&1; then
+        warn "vulkan-low-latency-layer (AUR) is installed and has the same layer name as low_latency_layer-noapi"
+        warn "  remove it: sudo pacman -Rns vulkan-low-latency-layer"
+    fi
+    if [ -d "$LLL_DIR/.git" ]; then
+        git -C "$LLL_DIR" pull --ff-only >/dev/null 2>&1 || warn "could not update $LLL_DIR, building the copy that is there"
+    else
+        mkdir -p "$(dirname "$LLL_DIR")"
+        git clone --depth 1 "$LLL_REPO" "$LLL_DIR" >/dev/null 2>&1 || warn "could not download low_latency_layer-noapi"
+    fi
+    if [ -f "$LLL_DIR/CMakeLists.txt" ]; then
+        if cmake -S "$LLL_DIR" -B "$LLL_DIR/build" >/dev/null \
+            && cmake --build "$LLL_DIR/build" >/dev/null \
+            && sudo cmake --install "$LLL_DIR/build" >/dev/null; then
+            info "low latency layer built and installed (/usr/local, source in $LLL_DIR)"
+        else
+            warn "could not build the low latency layer, see the output above"
+        fi
+    fi
+fi
+
+fit_shell
+fit_system_tweaks
+fit_maxperf
+[ "$SYS_CHANGED" -gt 0 ] && info "$SYS_CHANGED system files written"
+
+# ---- 6. apps and extras ---------------------------------------------------
+
+say "6. Apps and extras"
 
 if command -v systemctl >/dev/null && systemctl list-unit-files bluetooth.service >/dev/null 2>&1; then
     sudo systemctl enable --now bluetooth.service && info "bluetooth starts at boot"
@@ -763,56 +1202,19 @@ if [ -d /usr/lib/millennium ]; then   # Millennium is installed (millennium or m
     fi
 fi
 
-# "Ultra low latency" in every game: Vulkan layer low_latency_layer-noapi (built from
-# source) + its lines in /etc/environment. Check it in a running game with: lll-check
-if [ "$DO_PACKAGES" -eq 1 ]; then
-    # the AUR package has the same layer name: Vulkan would load only one of the two
-    if pacman -Q vulkan-low-latency-layer >/dev/null 2>&1; then
-        warn "vulkan-low-latency-layer (AUR) is installed and has the same layer name as low_latency_layer-noapi"
-        warn "  remove it: sudo pacman -Rns vulkan-low-latency-layer"
-    fi
-    if [ -d "$LLL_DIR/.git" ]; then
-        git -C "$LLL_DIR" pull --ff-only >/dev/null 2>&1 || warn "could not update $LLL_DIR, building the copy that is there"
-    else
-        mkdir -p "$(dirname "$LLL_DIR")"
-        git clone --depth 1 "$LLL_REPO" "$LLL_DIR" >/dev/null 2>&1 || warn "could not download low_latency_layer-noapi"
-    fi
-    if [ -f "$LLL_DIR/CMakeLists.txt" ]; then
-        if cmake -S "$LLL_DIR" -B "$LLL_DIR/build" >/dev/null \
-            && cmake --build "$LLL_DIR/build" >/dev/null \
-            && sudo cmake --install "$LLL_DIR/build" >/dev/null; then
-            info "low latency layer built and installed (/usr/local, source in $LLL_DIR)"
-        else
-            warn "could not build the low latency layer, see the output above"
-        fi
-    fi
-fi
-for line in "${LOW_LATENCY_ENV[@]}"; do
-    env_line "${line//__HOME__/$HOME}"
-done
-if has_nvidia; then
-    for line in "${LOW_LATENCY_ENV_NVIDIA[@]}"; do
-        env_line "$line"
-    done
-else
-    info "no NVIDIA card: __GL_MaxFramesAllowed and PROTON_ENABLE_NVAPI not set"
-fi
-if [ "$ENV_ADDED" -gt 0 ]; then
-    info "$ENV_ADDED low latency lines added to $ENV_FILE (active after the next login)"
-fi
+
+fit_zen
+fit_apps
 
 say "Done"
 [ "$BACKED_UP" -gt 0 ] || [ "${#OLD_FOUND[@]}" -gt 0 ] || [ "$OLD_NVIM" -eq 1 ] && info "backup of everything replaced or moved: $BACKUP"
-info "Log out and back in (or reboot) so Hyprland, Waybar and the environment variables load."
+info "Reboot now: SDDM with my theme, zsh, the environment variables, zram and the GPU settings load at boot."
 info "Accent color: put pictures into ~/Wallpapers and pick one in Waypaper; matugen then colors the whole rice."
 info "Overview of every keybind and feature: riceoverview"
 info "Neovim: the first start of nvim downloads LazyVim and its plugins (needs internet, takes a moment)."
 [ "$HOME" != "$OLD_HOME" ] && info "The lock screen shows my picture (~/.config/hypr/avatar.png): replace it with yours (same name)."
-info "Discord glass: close Discord, then install Vencord with the official installer (newest version):"
-info "  curl -L -o ~/vencord-installer https://github.com/Vencord/Installer/releases/latest/download/VencordInstallerCli-linux && chmod +x ~/vencord-installer && ~/vencord-installer -install"
-info "  ('permission denied' at the end: sudo ~/vencord-installer -install; Discord updated itself and Vencord is gone: run it again)"
-info "  then in Discord: Settings > Vencord > enable 'Enable window transparency', Themes > enable glass.theme.css"
-info "Steam glass: Steam > Millennium > Themes: use 'Transparent', Plugins: enable 'Steam Linux Transparency'."
-info "  Main window still black: open Big Picture once and leave it again."
-info "TIDAL glass: Ctrl+= > General > System: enable 'Window transparency', Theming > Current theme: glass,"
-info "  then restart TIDAL."
+if [ "$VENCORD_MANUAL" -eq 1 ]; then
+    info "Discord glass by hand: close Discord, then:"
+    info "  curl -L -o ~/vencord-installer https://github.com/Vencord/Installer/releases/latest/download/VencordInstallerCli-linux && chmod +x ~/vencord-installer && sudo ~/vencord-installer -install -branch stable"
+fi
+info "Steam: main window still black? Open Big Picture once and leave it again."

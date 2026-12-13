@@ -1,0 +1,10 @@
+[Unit]
+Description=AMD maximale Leistung
+After=suspend.target hibernate.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/amdgpu-maxperf.sh
+
+[Install]
+WantedBy=multi-user.target suspend.target hibernate.target
