@@ -17,10 +17,12 @@
 #     my home folder (/home/viggo) in them becomes your home folder; another
 #     Neovim config (not LazyVim) is moved into the backup as a whole;
 #     also ~/.zshrc (your old one goes into the backup)
-#  4. fits the rice to this PC: your monitors in hyprland.lua (outputs,
-#     resolution, refresh rate, arrangement), the MangoHud FPS limit for your
-#     refresh rate, Waypaper -> matugen, the folder for the lock screen picture,
-#     the first accent color from the wallpaper on your screen
+#  4. fits the rice to this PC (found before copying, written while copying):
+#     your monitors in hyprland.lua (how many, outputs, resolution, refresh
+#     rate, arrangement), the MangoHud FPS limit for your refresh rate, your
+#     keyboard layout, your name in fastfetch, your picture on the lock screen;
+#     Waypaper -> matugen, the folder for the lock screen picture, the first
+#     accent color from the wallpaper on your screen
 #  5. system (as root, every replaced file backed up as <file>.bak-rice):
 #     my SDDM login theme, MangoHud + low latency lines in /etc/environment,
 #     the low latency Vulkan layer, zsh as login shell, sysctl, earlyoom,
@@ -191,7 +193,7 @@ for arg in "$@"; do
     case "$arg" in
         --yes|-y)      ASSUME_YES=1 ;;
         --no-packages) DO_PACKAGES=0 ;;
-        -h|--help)     sed -n '2,46p' "$SCRIPT" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help)     sed -n '2,48p' "$SCRIPT" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *)             echo "unknown option: $arg (see --help)"; exit 1 ;;
     esac
 done
@@ -253,6 +255,7 @@ BACKED_UP=0
 put_file() {           # put_file <source> <target>
     local src="$1" dst="$2"
     home_fixed "$src" "$TMP_FILE"
+    fit_for_pc "$dst" "$TMP_FILE"
     if [ -e "$dst" ] && ! cmp -s "$TMP_FILE" "$dst"; then
         back_up "$dst"
     fi
@@ -731,82 +734,244 @@ PY
 # without a running Hyprland: the connected outputs from the kernel (no refresh rate there)
 kernel_monitors() {
     local s n
-    for s in /sys/class/drm/card*-*/status; do
+    for s in "$SYS_DRM"/card*-*/status; do
         [ "$(cat "$s" 2>/dev/null)" = connected ] || continue
         n="$(basename "$(dirname "$s")")"
         printf '%s\n' "${n#card*-}"
     done
 }
 
-# replaces the monitor line(s) in hyprland.lua with this PC's monitors; sets FIT_HZ
+# Hyprland runs, but this script was started outside of it (TTY, ssh): find it anyway
+find_hyprland() {
+    [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && return 0
+    local d newest=""
+    for d in "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"/hypr/*/; do
+        [ -S "$d.socket.sock" ] || continue
+        if [ -z "$newest" ] || [ "$d" -nt "$newest" ]; then newest="$d"; fi
+    done
+    if [ -n "$newest" ]; then
+        HYPRLAND_INSTANCE_SIGNATURE="$(basename "$newest")"
+        export HYPRLAND_INSTANCE_SIGNATURE
+    fi
+    return 0
+}
+
+# ---- this PC: found BEFORE copying, applied to every file while it is copied ----
+# (so a second run finds everything already right and backs nothing up again)
+
+# monitors: hl.monitor lines for this PC (MON_LINES), highest refresh rate (FIT_HZ)
+MON_LINES=()
+MON_HOW=""
+MON_ORDER=""
+MON_SAME=0             # 1 = the monitor lines in hyprland.lua already fit
+MON_EXACT=1            # 1 = resolution + rate known (Hyprland, last run), 0 = only the names (kernel)
 FIT_HZ=""
-fit_monitors() {
-    local lua="$HOME/.config/hypr/hyprland.lua" mons=() lines=() line name res rate pos scale same=1 how order=""
-    [ -f "$lua" ] || return 0
+FIT_CAP=""
+detect_monitors() {
+    local mons=() line name res rate pos scale
+    find_hyprland
     mapfile -t mons < <(hypr_monitors)
     if [ "${#mons[@]}" -gt 0 ]; then
-        how="from Hyprland"
+        MON_HOW="from Hyprland"
         for line in "${mons[@]}"; do
             read -r name res rate pos scale <<< "$line"
             [[ "$name" =~ ^[A-Za-z0-9._-]+$ ]] || continue
-            lines+=("hl.monitor({ output = \"$name\", mode = \"$res@$rate\", position = \"${pos:-auto}\", scale = \"${scale:-auto}\" })")
-            grep -qE "^hl\.monitor\(.*output *= *\"$name\".*mode *= *\"${res}[@\"]" "$lua" || same=0
+            MON_LINES+=("hl.monitor({ output = \"$name\", mode = \"$res@$rate\", position = \"${pos:-auto}\", scale = \"${scale:-auto}\" })")
             if [ -z "$FIT_HZ" ] || awk -v a="$rate" -v b="$FIT_HZ" 'BEGIN { exit !(a > b) }'; then FIT_HZ="$rate"; fi
         done
         # left to right, as Hyprland has them now
-        order="$(printf '%s\n' "${mons[@]}" | awk '{ split($4, p, "x"); print p[1], $1 }' | sort -n | awk '{ printf "%s%s", sep, $2; sep = ", " }')"
+        MON_ORDER="$(printf '%s\n' "${mons[@]}" | awk '{ split($4, p, "x"); print p[1], $1 }' | sort -n | awk '{ printf "%s%s", sep, $2; sep = ", " }')"
     elif [ -n "$PREV_MONITORS" ]; then
         # can't ask Hyprland now: keep the lines an earlier run wrote
-        how="from the last run of install.sh"
-        mapfile -t lines <<< "$PREV_MONITORS"
-        same=0
+        MON_HOW="from the last run of install.sh"
+        mapfile -t MON_LINES <<< "$PREV_MONITORS"
         FIT_HZ="$(printf '%s\n' "$PREV_MONITORS" | sed -nE 's/.*mode *= *"[0-9]+x[0-9]+@([0-9.]+)".*/\1/p' | sort -g | tail -n1)"
     else
-        how="from the kernel (no refresh rate: Hyprland picks the biggest resolution, then the highest rate)"
+        MON_HOW="from the kernel (no refresh rate there: Hyprland takes the biggest resolution with its highest rate)"
+        MON_EXACT=0
         while IFS= read -r name; do
             [[ "$name" =~ ^[A-Za-z0-9._-]+$ ]] || continue
-            lines+=("hl.monitor({ output = \"$name\", mode = \"highres\", position = \"auto\", scale = \"auto\" })")
-            grep -qE "^hl\.monitor\(.*output *= *\"$name\"" "$lua" || same=0
+            MON_LINES+=("hl.monitor({ output = \"$name\", mode = \"highres\", position = \"auto\", scale = \"auto\" })")
         done < <(kernel_monitors)
     fi
-    if [ "${#lines[@]}" -eq 0 ]; then
-        warn "no monitor found: hyprland.lua keeps mine (DP-1, 2560x1440 at 170 Hz), other monitors get Hyprland's default"
-        warn "  set yours by hand: hyprland.lua, section MONITOR (names: hyprctl monitors)"
-        return 0
-    fi
-    if [ "$same" -eq 1 ]; then
-        info "monitors: hyprland.lua already fits this PC"
-        return 0
-    fi
-    NEW="-- set by install.sh for this PC's monitors ($(date +%d.%m.%Y))
-$(printf '%s\n' "${lines[@]}")" awk '
-        /^hl\.monitor\(/ { if (!done) print ENVIRON["NEW"]; done = 1; next }
-        { print }
-        END { if (!done) print ENVIRON["NEW"] }' "$lua" > "$TMP_FILE"
-    cat "$TMP_FILE" > "$lua"
-    info "monitors $how:"
-    for line in "${lines[@]}"; do info "  $line"; done
-    if [ -n "$order" ] && [ "${#lines[@]}" -gt 1 ]; then
-        info "  arrangement left to right: $order (wrong? swap the position values in hyprland.lua, section MONITOR)"
+    # FPS limit for the highest refresh rate here (my 162 for 170 Hz: rate - rate² / 3600, keeps G-Sync active)
+    if [ -n "$FIT_HZ" ] && awk -v r="$FIT_HZ" 'BEGIN { exit !(r >= 30) }'; then
+        FIT_CAP="$(awk -v r="$FIT_HZ" 'BEGIN { printf "%d", r - r * r / 3600 + 0.5 }')"
     fi
 }
 
-# FPS limit for the highest refresh rate here (my 162 for 170 Hz, same rule)
-fit_fps_cap() {        # fit_fps_cap <refresh rate>
-    local hz="$1" cap f changed=0
-    awk -v r="$hz" 'BEGIN { exit !(r >= 30) }' || return 0
-    cap="$(awk -v r="$hz" 'BEGIN { printf "%d", r - r * r / 3600 + 0.5 }')"
-    if [ "$cap" = "$MY_FPS_CAP" ]; then
-        info "MangoHud FPS limit stays $cap (fits $hz Hz)"
-        return 0
+# writes MON_LINES into a copy of hyprland.lua (unless the lines there already fit)
+apply_monitors() {     # apply_monitors <copy of hyprland.lua>
+    [ "${#MON_LINES[@]}" -gt 0 ] || return 0
+    # only the names known, and this is my own PC: my exact line stays
+    [ "$MON_EXACT" -eq 0 ] && [ "$ME" = "$(basename "$OLD_HOME")" ] && return 0
+    local rc=0
+    MON_EXACT="$MON_EXACT" python3 - "$1" "${MON_LINES[@]}" <<'PY' || rc=$?
+import os, re, sys
+f, new = sys.argv[1], sys.argv[2:]
+s = open(f).read()
+cur = re.findall(r'^hl\.monitor\(.*$', s, re.M)
+def parse(line):
+    o = re.search(r'output *= *"([^"]+)"', line)
+    m = re.search(r'mode *= *"([^"]+)"', line)
+    return (o.group(1) if o else None, m.group(1) if m else '')
+def same_mode(a, b):
+    x, y = re.match(r'(\d+x\d+)@([\d.]+)', a), re.match(r'(\d+x\d+)@([\d.]+)', b)
+    if x and y:
+        return x.group(1) == y.group(1) and abs(float(x.group(2)) - float(y.group(2))) < 1
+    return a == b
+if os.environ['MON_EXACT'] == '1' and len(cur) == len(new):
+    have = dict(parse(l) for l in cur)
+    if all(parse(l)[0] in have and same_mode(have[parse(l)[0]], parse(l)[1]) for l in new):
+        sys.exit(10)   # the lines there already fit this PC
+out, done = [], False
+for line in s.split('\n'):
+    if line.startswith('-- set by install.sh for this PC'):
+        continue
+    if line.startswith('hl.monitor('):
+        if not done:
+            out.append("-- set by install.sh for this PC's monitors")
+            out.extend(new)
+            done = True
+        continue
+    out.append(line)
+if not done:
+    out += ["-- set by install.sh for this PC's monitors"] + new
+open(f, 'w').write('\n'.join(out))
+PY
+    [ "$rc" -eq 10 ] && MON_SAME=1
+    return 0
+}
+
+# MangoHud: my FPS limit 162 -> the one for this PC's refresh rate (files with their own limit stay)
+apply_fps() {          # apply_fps <copy of a MangoHud .conf>
+    [ -n "$FIT_CAP" ] && [ "$FIT_CAP" != "$MY_FPS_CAP" ] || return 0
+    sed -i -E "s/^fps_limit=$MY_FPS_CAP([^0-9]|$)/fps_limit=$FIT_CAP\\1/" "$1"
+}
+
+# keyboard layout of this PC: the system setting (the same one the login screen uses),
+# else the running Hyprland. Plain xkb names only, nothing else gets into hyprland.lua
+KB_LAYOUT=""
+KB_VARIANT=""
+KB_OPTIONS=""
+KB_FROM=""
+detect_keyboard() {
+    local l="" v="" o="" st x11=/etc/X11/xorg.conf.d/00-keyboard.conf vc=/etc/vconsole.conf
+    if command -v localectl >/dev/null && st="$(localectl status 2>/dev/null)"; then
+        l="$(sed -nE 's/^ *X11 Layout: *//p' <<< "$st")"
+        v="$(sed -nE 's/^ *X11 Variant: *//p' <<< "$st")"
+        o="$(sed -nE 's/^ *X11 Options: *//p' <<< "$st")"
+        [ "$l" = n/a ] && l=""
+        [ "$v" = n/a ] && v=""
+        [ "$o" = n/a ] && o=""
+        [ -n "$l" ] && KB_FROM="the system (localectl)"
     fi
-    for f in "$HOME"/.config/MangoHud/*.conf; do
-        if grep -qE "^fps_limit=$MY_FPS_CAP([^0-9]|$)" "$f"; then
-            sed -i -E "s/^fps_limit=$MY_FPS_CAP([^0-9]|$)/fps_limit=$cap\\1/" "$f"
-            changed=1
+    if [ -z "$l" ] && [ -f "$x11" ]; then
+        l="$(sed -nE 's/.*Option *"XkbLayout" *"([^"]*)".*/\1/p' "$x11" | head -n1)"
+        v="$(sed -nE 's/.*Option *"XkbVariant" *"([^"]*)".*/\1/p' "$x11" | head -n1)"
+        o="$(sed -nE 's/.*Option *"XkbOptions" *"([^"]*)".*/\1/p' "$x11" | head -n1)"
+        [ -n "$l" ] && KB_FROM="the system ($x11)"
+    fi
+    if [ -z "$l" ] && [ -f "$vc" ]; then
+        l="$(sed -nE 's/^XKBLAYOUT=//p' "$vc" | tr -d '"' | head -n1)"
+        v="$(sed -nE 's/^XKBVARIANT=//p' "$vc" | tr -d '"' | head -n1)"
+        o="$(sed -nE 's/^XKBOPTIONS=//p' "$vc" | tr -d '"' | head -n1)"
+        if [ -z "$l" ]; then
+            # console keymap: de-latin1 -> de, uk -> gb
+            l="$(sed -nE 's/^KEYMAP=//p' "$vc" | tr -d '"' | head -n1)"
+            l="${l%%-*}"
+            [ "$l" = uk ] && l=gb
+        fi
+        [ -n "$l" ] && KB_FROM="the system ($vc)"
+    fi
+    if [ -z "$l" ] && [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && command -v hyprctl >/dev/null; then
+        IFS='|' read -r l v o < <(hyprctl devices -j 2>/dev/null | python3 -c '
+import json, sys
+try:
+    k = json.load(sys.stdin).get("keyboards", [])
+except Exception:
+    k = []
+k = [x for x in k if x.get("main")] or k
+print("|".join(str(k[0].get(f, "")) for f in ("layout", "variant", "options")) if k else "||")' 2>/dev/null) || true
+        [ -n "$l" ] && KB_FROM="the running Hyprland"
+    fi
+    # terminate:ctrl_alt_bksp only kills an X server: nothing for Hyprland
+    o="$(tr ',' '\n' <<< "$o" | grep -v '^terminate:' | paste -sd, - || true)"
+    [[ "$l" =~ ^[A-Za-z0-9_,()-]+$ ]] || l=""
+    [[ "$v" =~ ^[A-Za-z0-9_,()-]*$ ]] || v=""
+    [[ "$o" =~ ^[A-Za-z0-9_,:()+-]*$ ]] || o=""
+    [ -n "$l" ] || KB_FROM=""
+    KB_LAYOUT="$l"
+    KB_VARIANT="$v"
+    KB_OPTIONS="$o"
+}
+
+# writes the keyboard layout into a copy of hyprland.lua (input = { kb_layout ... })
+apply_keyboard() {     # apply_keyboard <copy of hyprland.lua>
+    [ -n "$KB_LAYOUT" ] || return 0
+    KB_LAYOUT="$KB_LAYOUT" KB_VARIANT="$KB_VARIANT" KB_OPTIONS="$KB_OPTIONS" python3 - "$1" <<'PY'
+import os, re, sys
+f = sys.argv[1]
+s = open(f).read()
+want = [('kb_layout', os.environ['KB_LAYOUT']), ('kb_variant', os.environ['KB_VARIANT']), ('kb_options', os.environ['KB_OPTIONS'])]
+line = re.compile(r'^([ \t]*)(kb_layout|kb_variant|kb_options)[ \t]*=[ \t]*"[^"\n]*"[ \t]*,?[ \t]*\n', re.M)
+first = line.search(s)
+if not first:
+    sys.exit(0)
+have = dict(re.findall(r'^[ \t]*(kb_layout|kb_variant|kb_options)[ \t]*=[ \t]*"([^"\n]*)"', s, re.M))
+if all(have.get(k, '') == v for k, v in want):
+    sys.exit(0)
+new = ''.join(f'{first.group(1)}{k} = "{v}",\n' for k, v in want if v or k == 'kb_layout')
+s = line.sub('', s)
+s = s[:first.start()] + new + s[first.start():]
+open(f, 'w').write(s)
+PY
+}
+
+# name in the small fastfetch (ff): yours (full name of the account, else the login name)
+FF_NAME=""
+detect_name() {
+    local gecos
+    gecos="$(getent passwd "$ME" | cut -d: -f5 | cut -d, -f1)"
+    FF_NAME="${gecos:-${ME^}}"
+    FF_NAME="${FF_NAME//[\"\\]/}"
+}
+apply_name() {         # apply_name <copy of fastfetch/ff.jsonc>
+    [ -n "$FF_NAME" ] && [ "$FF_NAME" != "Viggo" ] || return 0
+    FF_NAME="$FF_NAME" python3 - "$1" <<'PY'
+import os, re, sys
+f = sys.argv[1]
+s = open(f).read()
+s = re.sub(r'("key":\s*"User:",\s*"format":\s*)"Viggo"', lambda m: m.group(1) + '"' + os.environ['FF_NAME'] + '"', s)
+open(f, 'w').write(s)
+PY
+}
+
+# picture on the lock screen (hyprlock): yours, not mine
+AVATAR_SRC=""
+AVATAR_FROM=""
+detect_avatar() {
+    local f
+    [ "$ME" = "$(basename "$OLD_HOME")" ] && return 0     # my own PC: my picture
+    for f in "/var/lib/AccountsService/icons/$ME" "$HOME/.face.icon" "$HOME/.face"; do
+        if [ -r "$f" ] && [ -s "$f" ]; then
+            AVATAR_SRC="$f"
+            AVATAR_FROM="your account picture ($f)"
+            return 0
         fi
     done
-    [ "$changed" -eq 1 ] && info "MangoHud FPS limit $MY_FPS_CAP -> $cap for $hz Hz (refresh rate - refresh rate² / 3600, keeps G-Sync active)"
+    AVATAR_SRC="$VAULT/fastfetch/archlinux-logo-white.png"
+    AVATAR_FROM="the white Arch logo (no account picture found; yours: replace ~/.config/hypr/avatar.png)"
+}
+
+# applies everything above to the copy of one file before it is compared and installed
+fit_for_pc() {         # fit_for_pc <target> <copy>
+    case "$1" in
+        "$HOME/.config/hypr/hyprland.lua")  apply_monitors "$2"; apply_keyboard "$2" ;;
+        "$HOME"/.config/MangoHud/*.conf)    apply_fps "$2" ;;
+        "$HOME/.config/fastfetch/ff.jsonc") apply_name "$2" ;;
+        "$HOME/.config/hypr/avatar.png")    [ -z "$AVATAR_SRC" ] || cp "$AVATAR_SRC" "$2" ;;
+    esac
     return 0
 }
 
@@ -907,7 +1072,7 @@ info "Home:    $HOME"
 [ "$DO_PACKAGES" -eq 1 ] && info "1. pacman.conf ([multilib], Color, ParallelDownloads), makepkg on all cores, then install programs (pacman --needed, AUR via yay)"
 info "2. old AI rice (Quickshell & co.) still there: moved into the backup (asks first)"
 info "3. copy my config files and ~/.zshrc (old versions go to $BACKUP; another Neovim config that is not LazyVim is moved there as a whole)"
-info "4. fit to this PC: monitors in hyprland.lua, MangoHud FPS limit, Waypaper -> matugen, lock screen picture folder, first accent color"
+info "4. fit to this PC: monitors (number, resolution, Hz, arrangement), MangoHud FPS limit, keyboard layout, your name, your lock screen picture, Waypaper -> matugen, first accent color"
 info "5. system (sudo): SDDM theme rice, MangoHud + low latency lines in /etc/environment, low latency Vulkan layer, zsh as login shell, sysctl, earlyoom, zram, GPU at full speed (NVIDIA/AMD)"
 info "6. apps and extras: glass in Zen, Discord (Vencord), Steam (Millennium), TIDAL; bluetooth, group gamemode, Nautilus, GTK theme, icons, font Inter, font cache"
 info "not copied: fstab, boot/kernel settings, hostname, users, keyboard layout + language, network/DNS/VPN/firewall"
@@ -1026,6 +1191,12 @@ if grep -qs '^-- set by install.sh for this PC' "$HOME/.config/hypr/hyprland.lua
     PREV_MONITORS="$(grep -E '^hl\.monitor\(' "$HOME/.config/hypr/hyprland.lua" || true)"
 fi
 
+# this PC's monitors, keyboard, name and picture: found now, written while copying (step 4 shows them)
+detect_monitors
+detect_keyboard
+detect_name
+detect_avatar
+
 # config folders -> ~/.config/<folder>
 for dir in "$VAULT"/*/; do
     dir="${dir%/}"
@@ -1071,13 +1242,36 @@ info "$COPIED files copied, $BACKED_UP old versions backed up"
 
 # ---- 4. fit to this PC ---------------------------------------------------
 
-say "4. Fitting the rice to this PC"
-fit_monitors
-if [ -n "$FIT_HZ" ]; then
-    fit_fps_cap "$FIT_HZ"
+say "4. Fitted to this PC"
+if [ "${#MON_LINES[@]}" -eq 0 ]; then
+    warn "no monitor found: hyprland.lua keeps mine (DP-1, 2560x1440 at 170 Hz), other monitors get Hyprland's default"
+elif [ "$MON_EXACT" -eq 0 ] && [ "$ME" = "$(basename "$OLD_HOME")" ]; then
+    info "monitors: my line in hyprland.lua stays (only the names were readable here)"
+elif [ "$MON_SAME" -eq 1 ]; then
+    info "monitors $MON_HOW: the lines in hyprland.lua already fit (${#MON_LINES[@]} monitor(s), same resolution and refresh rate)"
 else
-    info "MangoHud FPS limit stays $MY_FPS_CAP (refresh rate unknown: start install.sh again from a terminal in Hyprland to fit it)"
+    info "monitors $MON_HOW (${#MON_LINES[@]} in hyprland.lua, section MONITOR):"
+    for line in "${MON_LINES[@]}"; do info "  $line"; done
+    if [ -n "$MON_ORDER" ] && [ "${#MON_LINES[@]}" -gt 1 ]; then
+        info "  arrangement left to right: $MON_ORDER (wrong? swap the position values in hyprland.lua, section MONITOR)"
+    fi
 fi
+if [ -n "$FIT_CAP" ]; then
+    info "MangoHud FPS limit $FIT_CAP for $FIT_HZ Hz (mine: $MY_FPS_CAP for 170 Hz; files with their own limit stay)"
+else
+    info "MangoHud FPS limit stays $MY_FPS_CAP for now (refresh rate unknown)"
+fi
+if [ "$MON_EXACT" -eq 0 ] || [ "${#MON_LINES[@]}" -eq 0 ]; then
+    warn "resolution/refresh rate not readable outside of Hyprland: after the first login into Hyprland run once more:"
+    warn "  ~/config-backup/install.sh --yes --no-packages"
+fi
+if [ -n "$KB_LAYOUT" ]; then
+    info "keyboard: $KB_LAYOUT${KB_VARIANT:+ ($KB_VARIANT)}${KB_OPTIONS:+, options $KB_OPTIONS} from $KB_FROM"
+else
+    warn "keyboard layout of this PC not found: hyprland.lua keeps mine (de)"
+fi
+[ "$FF_NAME" != "Viggo" ] && info "name in fastfetch (ff): $FF_NAME"
+[ -n "$AVATAR_SRC" ] && info "lock screen picture: $AVATAR_FROM"
 fit_waypaper
 # the lock screen (and my SDDM theme) show the wallpaper from here; sddm-wallpaper copies it in
 if [ ! -d "$LOCK_PICTURE_DIR" ] || [ ! -w "$LOCK_PICTURE_DIR" ]; then
@@ -1212,7 +1406,6 @@ info "Reboot now: SDDM with my theme, zsh, the environment variables, zram and t
 info "Accent color: put pictures into ~/Wallpapers and pick one in Waypaper; matugen then colors the whole rice."
 info "Overview of every keybind and feature: riceoverview"
 info "Neovim: the first start of nvim downloads LazyVim and its plugins (needs internet, takes a moment)."
-[ "$HOME" != "$OLD_HOME" ] && info "The lock screen shows my picture (~/.config/hypr/avatar.png): replace it with yours (same name)."
 if [ "$VENCORD_MANUAL" -eq 1 ]; then
     info "Discord glass by hand: close Discord, then:"
     info "  curl -L -o ~/vencord-installer https://github.com/Vencord/Installer/releases/latest/download/VencordInstallerCli-linux && chmod +x ~/vencord-installer && sudo ~/vencord-installer -install -branch stable"
