@@ -1,6 +1,6 @@
 [SddmGreeterTheme]
 Name=rice
-Description=Schwarz-weiss, 80 % Glas, passend zum Hyprland-Rice
+Description=Login screen like hyprlock, glass or flat (theme.conf)
 Author=Viggo
 Type=sddm-theme
 Version=1.0

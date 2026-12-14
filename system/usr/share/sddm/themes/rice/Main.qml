@@ -1,13 +1,15 @@
-// SDDM-Theme "rice": Login-Bildschirm passend zum Hyprland-Rice.
-// Schwarz-weiss, Noto Sans, Flaechen 80 % Schwarz wie Waybar, kitty und rofi.
-// Gleiches Layout wie ~/.config/hypr/hyprlock.conf (Uhr, Datum, Profilbild, Name, Passwortfeld).
+// SDDM theme "rice": the login screen looks like the lock screen (~/.config/hypr/hyprlock.conf):
+// clock, date, picture, name and password field at the same places and sizes.
+// One file for both looks of the rice, theme.conf decides:
+//   glass: blurred wallpaper, rounded corners, round picture, thin light edges, Inter
+//   flat:  wallpaper only darkened (no blur), square everything, no edges, JetBrainsMono
 //
-// SDDM stellt dem Theme diese Objekte bereit:
-//   sddm          login(), powerOff(), reboot(), Signale loginFailed / loginSucceeded
-//   userModel     Benutzer (Rollen name, realName, icon), lastIndex = zuletzt angemeldet
-//   sessionModel  Sitzungen (Rolle name), lastIndex = zuletzt benutzt
+// SDDM gives the theme these objects:
+//   sddm          login(), powerOff(), reboot(), signal loginFailed
+//   userModel     users (roles name, realName, icon), lastIndex = last logged in
+//   sessionModel  sessions (role name), lastIndex = last used
 //   keyboard      capsLock
-//   config        Werte aus theme.conf
+//   config        the values from theme.conf (always text)
 
 import QtQuick
 import QtQuick.Effects
@@ -18,15 +20,23 @@ Rectangle {
     height: 1440
     color: "black"
 
-    // ---- Farben und Masse (wie im restlichen Rice) ----
-    readonly property color glass: "#33000000"     // 20 % Schwarz
-    readonly property color hairline: "#26ffffff"  // 1-px-Rand, 15 % Weiss
-    readonly property color subtle: "#bfffffff"    // Nebentext, 75 % Weiss
-    readonly property real radius: 15              // wie rounding = 10 in hyprland.lua
-    readonly property int maxDots: 22              // so viele Punkte passen ins Feld
-    readonly property string fontName: config.font !== "" ? config.font : "Noto Sans"
+    // ---- values from theme.conf, with the glass look as default ----
+    function num(v, fallback) { return (v === undefined || v === "") ? fallback : Number(v) }
+    function yes(v, fallback) { return (v === undefined || v === "") ? fallback : String(v) === "true" }
+    readonly property real blurAmount: num(config.blur, 0.6)
+    readonly property real dimAmount: num(config.dim, 0.4)
+    readonly property real radius: num(config.radius, 15)
+    readonly property bool roundPicture: yes(config.roundPicture, true)
+    readonly property bool edges: yes(config.edges, true)
+    readonly property string fontName: config.font !== undefined && config.font !== "" ? config.font : "Inter"
 
-    // ---- Benutzer und Sitzung ----
+    // ---- colors (same as hyprlock) ----
+    readonly property color glass: "#33000000"     // 20 % black, like inner_color in hyprlock
+    readonly property color hairline: "#26ffffff"  // thin edge, 15 % white
+    readonly property color subtle: "#bfffffff"    // small text, 75 % white
+    readonly property int maxDots: 22              // this many dots fit into the field
+
+    // ---- user and session ----
     property int userIndex: userModel.lastIndex >= 0 ? userModel.lastIndex : 0
     property string userName: ""
     property string realName: ""
@@ -34,7 +44,7 @@ Rectangle {
     property int sessionIndex: sessionModel.lastIndex >= 0 ? sessionModel.lastIndex : 0
     property var sessionNames: []
 
-    // Rollen der Models lassen sich nur ueber Delegates lesen: unsichtbare Repeater
+    // the roles of the models can only be read through delegates: invisible Repeaters
     Repeater {
         model: userModel
         delegate: Item {
@@ -60,7 +70,7 @@ Rectangle {
         }
     }
 
-    // ---- Uhrzeit ----
+    // ---- time ----
     property date now: new Date()
     Timer {
         interval: 1000
@@ -69,7 +79,7 @@ Rectangle {
         onTriggered: root.now = new Date()
     }
 
-    // ---- Anmelden ----
+    // ---- log in ----
     function login() {
         if (password.text.length === 0)
             return
@@ -87,29 +97,39 @@ Rectangle {
         }
     }
 
-    // ---- Hintergrund: Bild, geblurrt und leicht abgedunkelt ----
+    // ---- background: the wallpaper (blurred in glass), then darkened ----
     Image {
         id: background
         anchors.fill: parent
         source: config.background
         fillMode: Image.PreserveAspectCrop
-        visible: false
+        asynchronous: false
+        // without blur the picture itself is shown, with blur only through the effect below
+        visible: root.blurAmount <= 0
+        // wallpaper not readable (missing, wrong rights): the picture inside the theme folder
+        onStatusChanged: {
+            if (status === Image.Error && source.toString().indexOf("background.jpg") < 0)
+                source = "background.jpg"
+        }
     }
-    MultiEffect {
+    Loader {
         anchors.fill: parent
-        source: background
-        autoPaddingEnabled: false
-        blurEnabled: true
-        blurMax: 64
-        blur: config.blur !== "" ? Number(config.blur) : 0.6
+        active: root.blurAmount > 0
+        sourceComponent: MultiEffect {
+            source: background
+            autoPaddingEnabled: false
+            blurEnabled: true
+            blurMax: 64
+            blur: root.blurAmount
+        }
     }
     Rectangle {
         anchors.fill: parent
         color: "black"
-        opacity: config.dim !== "" ? Number(config.dim) : 0.4
+        opacity: root.dimAmount
     }
 
-    // ---- Uhr und Datum ----
+    // ---- clock and date ----
     Text {
         id: clock
         anchors.horizontalCenter: parent.horizontalCenter
@@ -125,14 +145,14 @@ Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.verticalCenter: parent.verticalCenter
         anchors.verticalCenterOffset: -185
-        // englisch wie die Waybar-Uhr, unabhaengig von der Systemsprache
+        // English like the Waybar clock, whatever the system language is
         text: root.now.toLocaleDateString(Qt.locale("en_US"), "dddd, dd.MM.")
         color: root.subtle
         font.family: root.fontName
         font.pixelSize: 20
     }
 
-    // ---- Profilbild: Kreis mit Haarlinie ----
+    // ---- picture: round (glass) or square (flat) ----
     Item {
         id: avatar
         width: 96
@@ -144,32 +164,39 @@ Rectangle {
         Image {
             id: face
             anchors.fill: parent
-            // theme.conf "avatar" zuerst, sonst das Kontobild vom System
-            source: config.avatar !== "" ? config.avatar : root.userIcon
+            // theme.conf "avatar" first, otherwise the account picture of the system
+            source: config.avatar !== undefined && config.avatar !== "" ? config.avatar : root.userIcon
             sourceSize: Qt.size(192, 192)
             fillMode: Image.PreserveAspectCrop
-            visible: false
+            // square: shown as it is; round: only through the mask below
+            visible: !root.roundPicture && status === Image.Ready
         }
+        Loader {
+            anchors.fill: parent
+            active: root.roundPicture
+            sourceComponent: Item {
+                Rectangle {
+                    id: faceMask
+                    anchors.fill: parent
+                    radius: width / 2
+                    visible: false
+                    layer.enabled: true
+                }
+                MultiEffect {
+                    anchors.fill: parent
+                    source: face
+                    maskEnabled: true
+                    maskSource: faceMask
+                    maskThresholdMin: 0.5
+                    maskSpreadAtMin: 1.0
+                    visible: face.status === Image.Ready
+                }
+            }
+        }
+        // no picture: first letter of the name
         Rectangle {
-            id: faceMask
             anchors.fill: parent
-            radius: width / 2
-            visible: false
-            layer.enabled: true
-        }
-        MultiEffect {
-            anchors.fill: parent
-            source: face
-            maskEnabled: true
-            maskSource: faceMask
-            maskThresholdMin: 0.5
-            maskSpreadAtMin: 1.0
-            visible: face.status === Image.Ready
-        }
-        // ohne Bild: Anfangsbuchstabe auf Glas
-        Rectangle {
-            anchors.fill: parent
-            radius: width / 2
+            radius: root.roundPicture ? width / 2 : 0
             color: root.glass
             visible: face.status !== Image.Ready
             Text {
@@ -183,14 +210,15 @@ Rectangle {
         }
         Rectangle {
             anchors.fill: parent
-            radius: width / 2
+            radius: root.roundPicture ? width / 2 : 0
             color: "transparent"
             border.width: 1
             border.color: root.hairline
+            visible: root.edges
         }
     }
 
-    // ---- Name ----
+    // ---- name ----
     Text {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.verticalCenter: parent.verticalCenter
@@ -201,7 +229,7 @@ Rectangle {
         font.pixelSize: 18
     }
 
-    // ---- Passwortfeld ----
+    // ---- password field ----
     Rectangle {
         id: field
         width: 320
@@ -211,12 +239,12 @@ Rectangle {
         anchors.verticalCenterOffset: 110
         radius: root.radius
         color: root.glass
-        border.width: 1
+        border.width: root.edges ? 1 : 0
         border.color: password.activeFocus ? "#4dffffff" : root.hairline
         Behavior on border.color { ColorAnimation { duration: 200 } }
 
         transform: Translate { id: shakeOffset }
-        // falsches Passwort: kurz seitlich schuetteln
+        // wrong password: shake sideways for a moment
         SequentialAnimation {
             id: shake
             NumberAnimation { target: shakeOffset; property: "x"; to: -10; duration: 50 }
@@ -233,7 +261,7 @@ Rectangle {
             verticalAlignment: TextInput.AlignVCenter
             horizontalAlignment: TextInput.AlignHCenter
             echoMode: TextInput.Password
-            // eigener Text unsichtbar, die Punkte zeichnet die Row darunter
+            // own text invisible, the dots are drawn by the Row below
             color: "transparent"
             selectionColor: "transparent"
             selectedTextColor: "transparent"
@@ -242,10 +270,10 @@ Rectangle {
             font.letterSpacing: 3
             clip: true
             focus: true
-            cursorDelegate: Item {}   // kein Strich: die Punkte zeigen schon, dass getippt wird
+            cursorDelegate: Item {}   // no line: the dots already show that you are typing
             Keys.onReturnPressed: root.login()
             Keys.onEnterPressed: root.login()
-            // pro Zeichen ein Eintrag in dotModel: neue Punkte kommen dazu, alte bleiben stehen
+            // one entry per character in dotModel: new dots come in, old ones stay
             onTextChanged: {
                 var n = Math.min(text.length, root.maxDots)
                 while (dotModel.count < n) dotModel.append({})
@@ -253,12 +281,11 @@ Rectangle {
             }
         }
 
-        // Punkte wie bei hyprlock: echte Kreise, jeder neue ploppt weich auf
+        // dots like hyprlock: real circles, every new one pops in softly
         ListModel { id: dotModel }
         Row {
             id: dots
-            // nicht per anchors zentriert, sondern ueber x mit Animation:
-            // kommt ein Punkt dazu, gleitet die Reihe weich zur neuen Mitte statt zu springen
+            // centered through x with an animation: a new dot makes the row glide to the new middle
             x: (parent.width - width) / 2
             anchors.verticalCenter: parent.verticalCenter
             spacing: 4
@@ -291,7 +318,7 @@ Rectangle {
         }
     }
 
-    // ---- Meldung unter dem Feld (falsches Passwort / Feststelltaste) ----
+    // ---- message under the field (wrong password / caps lock) ----
     Text {
         id: message
         anchors.horizontalCenter: parent.horizontalCenter
@@ -313,36 +340,36 @@ Rectangle {
         visible: message.text === "" && typeof keyboard !== "undefined" && keyboard !== null && keyboard.capsLock
     }
 
-    // ---- Knopf als kleine Glas-Pille (wie die Leiste) ----
-    component Pill: Rectangle {
-        id: pill
-        property alias label: pillText.text
+    // ---- button: same surface as the password field ----
+    component Button: Rectangle {
+        id: button
+        property alias label: buttonText.text
         signal clicked()
-        width: pillText.implicitWidth + 28
+        width: buttonText.implicitWidth + 28
         height: 34
         radius: root.radius
-        color: pillMouse.containsMouse ? "#26ffffff" : root.glass
-        border.width: 1
+        color: buttonMouse.containsMouse ? "#26ffffff" : root.glass
+        border.width: root.edges ? 1 : 0
         border.color: root.hairline
         Behavior on color { ColorAnimation { duration: 150 } }
         Text {
-            id: pillText
+            id: buttonText
             anchors.centerIn: parent
             color: "white"
             font.family: root.fontName
             font.pixelSize: 13
         }
         MouseArea {
-            id: pillMouse
+            id: buttonMouse
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: pill.clicked()
+            onClicked: button.clicked()
         }
     }
 
-    // unten links: Sitzung (Klick wechselt, falls mehrere installiert sind)
-    Pill {
+    // bottom left: session (a click switches, if more than one is installed)
+    Button {
         anchors.left: parent.left
         anchors.bottom: parent.bottom
         anchors.margins: 10
@@ -353,18 +380,18 @@ Rectangle {
         }
     }
 
-    // unten rechts: Neustart und Herunterfahren
+    // bottom right: restart and shut down
     Row {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.margins: 10
         spacing: 10
-        Pill {
+        Button {
             label: "Restart"
             visible: sddm.canReboot
             onClicked: sddm.reboot()
         }
-        Pill {
+        Button {
             label: "Shut down"
             visible: sddm.canPowerOff
             onClicked: sddm.powerOff()

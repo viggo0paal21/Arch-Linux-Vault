@@ -415,8 +415,12 @@ fit_sddm() {
     for f in Main.qml metadata.desktop avatar.png background.jpg; do
         sys_put "usr/share/sddm/themes/rice/$f"
     done
-    # theme.conf: on someone else's PC no avatar file = the account picture of that user
-    home_fixed "$VAULT/system/usr/share/sddm/themes/rice/theme.conf" "$TMP_FILE"
+    # theme.conf decides the look (Main.qml is the same for both): glass or flat/system/...
+    # on someone else's PC no avatar file = the account picture of that user
+    local conf="$VAULT/system/usr/share/sddm/themes/rice/theme.conf"
+    [ "$RICE" = flat ] && [ -f "$VAULT/flat/system/usr/share/sddm/themes/rice/theme.conf" ] \
+        && conf="$VAULT/flat/system/usr/share/sddm/themes/rice/theme.conf"
+    home_fixed "$conf" "$TMP_FILE"
     [ "$ME" != "$(basename "$OLD_HOME")" ] && sed -i 's/^avatar=.*/avatar=/' "$TMP_FILE"
     sys_install "$TMP_FILE" /usr/share/sddm/themes/rice/theme.conf
     # /etc/sddm.conf wins over sddm.conf.d: Current=rice there. Other themes put a
@@ -437,7 +441,7 @@ fit_sddm() {
     fi
     sys_put etc/sddm.conf.d/session-log.conf
     if sysd enable sddm.service; then
-        info "SDDM: theme rice, starts at boot"
+        info "SDDM: theme rice ($RICE look), starts at boot"
     else
         warn "SDDM: theme rice is set, but SDDM is not enabled (another display manager is active: disable it first)"
     fi
@@ -1266,6 +1270,7 @@ if [ "$RICE" = flat ]; then
     while IFS= read -r -d '' f; do
         rel="${f#"$VAULT"/flat/}"
         case "$rel" in
+            system/*) ;;                                     # SDDM theme.conf: fit_sddm takes it
             home/*) put_file "$f" "$HOME/${rel#home/}" ;;
             *)      put_file "$f" "$HOME/.config/$rel" ;;
         esac
@@ -1341,7 +1346,7 @@ if [ ! -d "$LOCK_PICTURE_DIR" ] || [ ! -w "$LOCK_PICTURE_DIR" ]; then
         && info "folder $LOCK_PICTURE_DIR ready (the lock screen shows the wallpaper from there)"
 fi
 if [ -w "$LOCK_PICTURE_DIR" ] && [ ! -e "$LOCK_PICTURE_DIR/current" ]; then
-    cp "$VAULT/sddm/rice/background.jpg" "$LOCK_PICTURE_DIR/current" \
+    install -m 644 "$VAULT/sddm/rice/background.jpg" "$LOCK_PICTURE_DIR/current" \
         && info "lock screen picture for now: sddm/rice/background.jpg (until you pick a wallpaper in Waypaper)"
 fi
 
