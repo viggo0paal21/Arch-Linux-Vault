@@ -35,8 +35,14 @@ export MOZ_ENABLE_WAYLAND=0
 export MANGOHUD=1
 export PATH="$HOME/.local/bin:$PATH"
 
-# --- Starship-Prompt ---
-# eval "$(starship init zsh)"
+# --- which look is on (rice glass / rice flat writes it) ---
+RICE_LOOK=""
+[[ -r ~/.local/share/rice-switch/current ]] && RICE_LOOK=$(<~/.local/share/rice-switch/current)
+
+# --- Starship-Prompt (glass only) ---
+if [[ $RICE_LOOK != flat ]]; then
+  eval "$(starship init zsh)"
+fi
 
 # --- Plugins (Syntax-Highlighting muss ganz am Ende stehen) ---
 source /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh
@@ -73,8 +79,10 @@ alias fetch='fetch --infinite --no-info --rotate-y --no-color'
 
 
 
-# prompt: viggo@archlinux ~/folder ❯
-PROMPT='%F{7}%n@%m%f %F{8}% '
+# prompt: viggo@archlinux ~/folder ❯ (flat only)
+if [[ $RICE_LOOK == flat ]]; then
+  PROMPT='%F{7}%n@%m%f %F{8}% '
+fi
 
 
 
@@ -85,33 +93,35 @@ PROMPT='%F{7}%n@%m%f %F{8}% '
 
 
 
-# ff that always fits the window:
-#   wide enough             -> logo left of the text
-#   narrow but tall enough  -> logo above the text
-#   too small for that      -> text only
-#   tiny (under 8 lines)    -> nothing, just the prompt
-_ff_draw() {
-  if (( LINES < 8 )); then
-    return 0
-  elif (( COLUMNS >= 53 )); then
-    fastfetch -c ff --logo-position left
-  elif (( LINES >= 15 )); then
-    fastfetch -c ff --logo-position top
-  else
-    fastfetch -c ff --logo none
-  fi
-}
-_ff_draw
-
-# draw it again when the window size changes - but only as long as
-# nothing else was typed in this terminal (after that the window keeps its content)
-_ff_fresh=1
-_ff_done() { _ff_fresh=0 }
-autoload -Uz add-zsh-hook
-add-zsh-hook preexec _ff_done
-TRAPWINCH() {
-  (( _ff_fresh )) || return 0
-  clear
+if [[ $RICE_LOOK == flat ]]; then
+  # ff that always fits the window:
+  #   wide enough             -> logo left of the text
+  #   narrow but tall enough  -> logo above the text
+  #   too small for that      -> text only
+  #   tiny (under 8 lines)    -> nothing, just the prompt
+    _ff_draw() {
+    if (( LINES < 8 )); then
+      return 0
+    elif (( COLUMNS >= 53 )); then
+      fastfetch -c ff --logo-position left
+    elif (( LINES >= 15 )); then
+      fastfetch -c ff --logo-position top
+    else
+      fastfetch -c ff --logo none
+    fi
+  }
   _ff_draw
-  zle && zle reset-prompt
-}
+
+  # draw it again when the window size changes - but only as long as
+  # nothing else was typed in this terminal (after that the window keeps its content)
+  _ff_fresh=1
+  _ff_done() { _ff_fresh=0 }
+  autoload -Uz add-zsh-hook
+  add-zsh-hook preexec _ff_done
+  TRAPWINCH() {
+    (( _ff_fresh )) || return 0
+    clear
+    _ff_draw
+    zle && zle reset-prompt
+  }
+fi
