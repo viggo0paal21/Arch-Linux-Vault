@@ -10,7 +10,7 @@
 @define-color middle #5a5a5a;
 @define-color white #ffffff;
 @define-color black #000000;
-@define-color bg-transparent #00000099;
+@define-color bg-transparent #000000BF;
 
 .modules-left {
   padding-left: 5px;

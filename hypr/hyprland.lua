@@ -93,10 +93,10 @@ hl.config({
         },
         blur = {
             enabled = true,
-            size = 8,                    -- frosted glass: strong, soft blur
-            passes = 3,
+            size = 2,                    -- frosted glass: strong, soft blur
+            passes = 2,
             popups = true,   -- auch Rechtsklick- und Aufklapp-Menues (Popups) blurren
-        }
+        }   
     },
 
         quirks = {

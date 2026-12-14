@@ -606,9 +606,9 @@ PY
         # settings: my user_pref lines replace the same prefs, the rest of your user.js stays
         zsrc="$VAULT/zen-profile/user.js"
         if [ "$RICE" = flat ]; then
-            # flat look: solid surface color from matugen instead of 0.6 black
+            # flat look: solid surface color from matugen instead of the glass black
             surface="$(sed -n 's/^@define-color surface \(#[0-9a-fA-F]\{6\}\);.*/\1/p' "$HOME/.config/waybar/colors.css" 2>/dev/null | head -n1)"
-            sed "s|\"mod.sameerasw.zen_transparency_color\", \"#00000099\"|\"mod.sameerasw.zen_transparency_color\", \"${surface:-#131313}\"|" \
+            sed "s|\"mod.sameerasw.zen_transparency_color\", \"#[0-9a-fA-F]*\"|\"mod.sameerasw.zen_transparency_color\", \"${surface:-#131313}\"|" \
                 "$VAULT/zen-profile/user.js" > "$TMP_FILE.zen"
             zsrc="$TMP_FILE.zen"
         fi
@@ -642,7 +642,7 @@ PY
             [ -f "$HOME/.config/matugen/config.toml" ] && sed -i "s|^output_path = '~/.config/zen/[^']*/user.js'|output_path = '$prof/user.js'|" "$HOME/.config/matugen/config.toml"
             info "Zen: flat look in profile $(basename "$prof") (mod Transparent Zen, solid surface color)"
         else
-            info "Zen: glass on in profile $(basename "$prof") (mod Transparent Zen, 0.6 black, blur)"
+            info "Zen: glass on in profile $(basename "$prof") (mod Transparent Zen, 0.75 black, blur)"
         fi
     done
 }
@@ -1459,7 +1459,7 @@ if command -v fc-cache >/dev/null; then
     fc-cache -f >/dev/null && info "font cache rebuilt"
 fi
 # Steam glass: theme transparent-steam + plugin Steam Linux Transparency (STLT) for Millennium,
-# my Quick CSS (0.6 black over the theme) was copied from millennium/ above
+# my Quick CSS (0.75 black over the theme) was copied from millennium/ above
 if [ -d /usr/lib/millennium ]; then   # Millennium is installed (millennium or millennium-git)
     st_theme="$HOME/.local/share/Steam/millennium/themes/transparent-steam"
     if [ -d "$st_theme/.git" ]; then
