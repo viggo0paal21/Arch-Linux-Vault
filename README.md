@@ -4,7 +4,8 @@ My Arch Linux configs. Two versions live in this repo:
 
 | | What | Installed by |
 |---|---|---|
-| **my own rice** (default) | built and understood by me, line by line (state 13.12.2026) | [`install.sh`](install.sh) |
+| **my own rice, glass** (default) | built and understood by me, line by line (state 13.12.2026): see-through + blur, rounded, Inter | [`install.sh`](install.sh) |
+| **my own rice, flat** | the same rice, rebuilt by me (14.12.2026): solid `surface` color from the wallpaper, square, JetBrainsMono everywhere, Adwaita cursor | [`install-flat.sh`](install-flat.sh) |
 | **old AI rice** | the AI-made setup I had before, kept complete in [`legacy-ai/`](legacy-ai/) | [`legacy-ai-help-version.sh`](legacy-ai-help-version.sh) |
 
 ## Install my own rice
@@ -15,6 +16,16 @@ bash <(curl -fsSL https://raw.githubusercontent.com/viggo0paal21/Arch-Linux-Vaul
 
 The script downloads this vault to `~/config-backup` (or updates it there) and installs from there.
 Already have the vault on the PC: `~/config-backup/install.sh`. Run it as your normal user, not with `sudo`.
+
+**Flat look:** the same line with `install-flat.sh` instead of `install.sh` (or `~/config-backup/install-flat.sh`).
+It does everything `install.sh` does and then copies the files in [`flat/`](flat/) on top: only what is different
+from glass (Hyprland gaps/rounding/blur/animations without overshoot, Waybar docked + square + workspace numbers,
+rofi/GTK/swaync/swayosd/hyprlock square on `surface`, matugen templates with `surface`, new templates for Steam,
+Zen, hyprtoolkit (Hyprland's own dialogs) and Discord (`flat.theme.css`: Midnight with the matugen colors, enable it
+in Vencord > Themes instead of `glass.theme.css`), kitty `color0` = `surface` (so `cmatrix` & co. paint no black boxes),
+square folder icons, JetBrainsMono Nerd Font Propo for everything incl. `fontconfig`, Adwaita cursor, fastfetch with
+the text logo).
+Running the other script switches back (everything replaced goes to the backup folder first).
 
 What it does:
 

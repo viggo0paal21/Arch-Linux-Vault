@@ -8,6 +8,13 @@
 #  GTK 3 with adw-gtk3-dark + my gtk.css, GTK 4 / libadwaita with my gtk.css.
 #  The old AI-made rice is in legacy-ai/, installed by legacy-ai-help-version.sh.
 #
+#  Two looks of the same rice:
+#    glass (this script):    see-through + blur, rounded, Inter
+#    flat  (install-flat.sh): solid "surface" color from the wallpaper, square,
+#                             JetBrainsMono everywhere, Adwaita cursor.
+#                             = everything from glass + the files in flat/ on top
+#  Running the other one switches between them (old files go to the backup).
+#
 #  1. pacman.conf: [multilib] (Steam, lib32-*), Color, ParallelDownloads;
 #     makepkg builds on all CPU cores; then installs the programs my configs
 #     need (pacman --needed, AUR via yay)
@@ -46,6 +53,7 @@
 #
 #  Options:  --yes          no questions (the old rice is moved without asking)
 #            --no-packages  only copy the files, install nothing
+#            --flat         the flat look (same as install-flat.sh)
 # ==========================================================================
 
 set -euo pipefail
@@ -82,6 +90,7 @@ PACKAGES=(
     adw-gtk-theme                      # GTK 3 theme adw-gtk3-dark (looks like libadwaita)
     adwaita-icon-theme                 # my icon theme "rice" takes everything except the folders from it
     breeze                             # mouse cursor breeze_cursors (hypr/system.lua)
+    adwaita-cursors                    # mouse cursor of the flat look (flat/hypr/system.lua)
     xsettingsd                         # theme for X11 apps (Zen runs on XWayland)
     qt6ct qt6-wayland                  # QT_QPA_PLATFORMTHEME=qt6ct (hypr/system.lua), my Qt look in qt6ct/
     # apps
@@ -122,7 +131,7 @@ PACKAGES=(
 )
 
 # Vault folders that are NOT ~/.config folders
-SKIP_DIRS=(home legacy-ai system zen-profile)
+SKIP_DIRS=(home legacy-ai system zen-profile flat)
 
 # My home folder. Some configs have it written in them (hyprlock avatar,
 # fastfetch logo, Waybar/rofi/swayosd imports, qt6ct, GTK bookmarks). While
@@ -188,15 +197,25 @@ VAULT="$(cd "$(dirname "$(readlink -f "${SCRIPT:-.}")")" 2>/dev/null && pwd || t
 BACKUP="$HOME/.config-backup-before-install-$(date +%Y%m%d-%H%M%S)"
 ASSUME_YES=0
 DO_PACKAGES=1
+RICE=glass
 
 for arg in "$@"; do
     case "$arg" in
         --yes|-y)      ASSUME_YES=1 ;;
         --no-packages) DO_PACKAGES=0 ;;
-        -h|--help)     sed -n '2,48p' "$SCRIPT" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --flat)        RICE=flat ;;
+        --glass)       RICE=glass ;;
+        -h|--help)     sed -n '2,56p' "$SCRIPT" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *)             echo "unknown option: $arg (see --help)"; exit 1 ;;
     esac
 done
+
+# what differs between the two looks outside the copied files
+if [ "$RICE" = flat ]; then
+    CURSOR=Adwaita; UI_FONT='JetBrainsMono Nerd Font Propo 11'
+else
+    CURSOR=breeze_cursors; UI_FONT='Inter 11'
+fi
 
 # questions are read from the keyboard, even when the script itself comes from curl
 if { : < /dev/tty; } 2>/dev/null; then TTY=/dev/tty; else TTY=/dev/stdin; fi
@@ -579,7 +598,15 @@ PY
             warn "Zen: you have $mods other mod(s); if the glass doesn't show, switch 'Transparent Zen' off and on in Zen's settings (Zen Mods)"
         fi
         # settings: my user_pref lines replace the same prefs, the rest of your user.js stays
-        python3 - "$VAULT/zen-profile/user.js" "$prof/user.js" "$TMP_FILE" <<'PY'
+        zsrc="$VAULT/zen-profile/user.js"
+        if [ "$RICE" = flat ]; then
+            # flat look: solid surface color from matugen instead of 0.6 black
+            surface="$(sed -n 's/^@define-color surface \(#[0-9a-fA-F]\{6\}\);.*/\1/p' "$HOME/.config/waybar/colors.css" 2>/dev/null | head -n1)"
+            sed "s|\"mod.sameerasw.zen_transparency_color\", \"#00000099\"|\"mod.sameerasw.zen_transparency_color\", \"${surface:-#131313}\"|" \
+                "$VAULT/zen-profile/user.js" > "$TMP_FILE.zen"
+            zsrc="$TMP_FILE.zen"
+        fi
+        python3 - "$zsrc" "$prof/user.js" "$TMP_FILE" <<'PY'
 import os, re, sys
 mine, theirs, out = sys.argv[1:4]
 BEGIN, END = '// >>> Arch-Linux-Vault (install.sh) >>>', '// <<< Arch-Linux-Vault (install.sh) <<<'
@@ -604,7 +631,13 @@ PY
             [ -f "$prof/user.js" ] && back_up "$prof/user.js"
             cat "$TMP_FILE" > "$prof/user.js"
         fi
-        info "Zen: glass on in profile $(basename "$prof") (mod Transparent Zen, 0.6 black, blur)"
+        if [ "$RICE" = flat ]; then
+            # from now on matugen writes this profile's user.js with every new wallpaper
+            [ -f "$HOME/.config/matugen/config.toml" ] && sed -i "s|^output_path = '~/.config/zen/[^']*/user.js'|output_path = '$prof/user.js'|" "$HOME/.config/matugen/config.toml"
+            info "Zen: flat look in profile $(basename "$prof") (mod Transparent Zen, solid surface color)"
+        else
+            info "Zen: glass on in profile $(basename "$prof") (mod Transparent Zen, 0.6 black, blur)"
+        fi
     done
 }
 
@@ -619,12 +652,16 @@ try:
 except Exception:
     print('broken'); sys.exit(0)
 before = json.dumps(d, sort_keys=True)
-if what == 'vencord':
-    d['transparent'] = True
+if what in ('vencord', 'vencord-flat'):
+    flat = what == 'vencord-flat'
+    d['transparent'] = not flat
     d['useQuickCss'] = True
     t = d.setdefault('enabledThemes', [])
-    if 'glass.theme.css' not in t:
-        t.append('glass.theme.css')
+    on, off = ('flat.theme.css', 'glass.theme.css') if flat else ('glass.theme.css', 'flat.theme.css')
+    if off in t:
+        t.remove(off)
+    if on not in t:
+        t.append(on)
 elif what == 'millennium':
     d.setdefault('themes', {})['activeTheme'] = 'transparent-steam'
     p = d.setdefault('plugins', {}).setdefault('enabledPlugins', [])
@@ -652,8 +689,13 @@ PY
 fit_apps() {
     local vi
     # Discord: Vencord settings (window transparency + glass.theme.css), then Vencord itself
-    json_glass "$HOME/.config/Vencord/settings/settings.json" vencord \
-        && info "Discord: Vencord window transparency + theme glass.theme.css on"
+    if [ "$RICE" = flat ]; then
+        json_glass "$HOME/.config/Vencord/settings/settings.json" vencord-flat \
+            && info "Discord: Vencord theme flat.theme.css on, window transparency off"
+    else
+        json_glass "$HOME/.config/Vencord/settings/settings.json" vencord \
+            && info "Discord: Vencord window transparency + theme glass.theme.css on"
+    fi
     if [ "$DO_PACKAGES" -eq 1 ] && pacman -Q discord >/dev/null 2>&1; then
         vi="$(mktemp)"
         if curl -fsSL -o "$vi" https://github.com/Vencord/Installer/releases/latest/download/VencordInstallerCli-linux \
@@ -1066,7 +1108,7 @@ if [ ! -f "$SCRIPT" ] || [ -z "$VAULT" ] || [ ! -d "$VAULT/hypr" ] || [ ! -d "$V
     exec bash "$CLONE_DIR/install.sh" "$@" < "$TTY"
 fi
 
-say "Arch-Linux-Vault: my own rice"
+say "Arch-Linux-Vault: my own rice ($RICE look)"
 info "Vault:   $VAULT"
 info "Home:    $HOME"
 [ "$DO_PACKAGES" -eq 1 ] && info "1. pacman.conf ([multilib], Color, ParallelDownloads), makepkg on all cores, then install programs (pacman --needed, AUR via yay)"
@@ -1074,7 +1116,7 @@ info "2. old AI rice (Quickshell & co.) still there: moved into the backup (asks
 info "3. copy my config files and ~/.zshrc (old versions go to $BACKUP; another Neovim config that is not LazyVim is moved there as a whole)"
 info "4. fit to this PC: monitors (number, resolution, Hz, arrangement), MangoHud FPS limit, keyboard layout, your name, your lock screen picture, Waypaper -> matugen, first accent color"
 info "5. system (sudo): SDDM theme rice, MangoHud + low latency lines in /etc/environment, low latency Vulkan layer, zsh as login shell, sysctl, earlyoom, zram, GPU at full speed (NVIDIA/AMD)"
-info "6. apps and extras: glass in Zen, Discord (Vencord), Steam (Millennium), TIDAL; bluetooth, group gamemode, Nautilus, GTK theme, icons, font Inter, font cache"
+info "6. apps and extras: $RICE look in Zen, Discord (Vencord), Steam (Millennium), TIDAL; bluetooth, group gamemode, Nautilus, GTK theme, icons, font ${UI_FONT% *}, font cache"
 info "not copied: fstab, boot/kernel settings, hostname, users, keyboard layout + language, network/DNS/VPN/firewall"
 
 if [ "$ASSUME_YES" -eq 0 ]; then
@@ -1085,7 +1127,7 @@ fi
 
 # put_file and the fitting steps build every file here first
 TMP_FILE="$(mktemp)"
-trap 'rm -f "$TMP_FILE"' EXIT
+trap 'rm -f "$TMP_FILE" "$TMP_FILE.zen"' EXIT
 
 # ---- 1. programs ---------------------------------------------------------
 
@@ -1218,6 +1260,26 @@ put_file "$VAULT/dxvk.conf" "$HOME/.config/dxvk.conf"
 while IFS= read -r -d '' f; do
     put_file "$f" "$HOME/${f#"$VAULT"/home/}"
 done < <(find "$VAULT/home" -type f -print0)
+
+# flat look: the files in flat/ on top (only what is different from glass)
+if [ "$RICE" = flat ]; then
+    while IFS= read -r -d '' f; do
+        rel="${f#"$VAULT"/flat/}"
+        case "$rel" in
+            home/*) put_file "$f" "$HOME/${rel#home/}" ;;
+            *)      put_file "$f" "$HOME/.config/$rel" ;;
+        esac
+    done < <(find "$VAULT/flat" -type f -print0)
+    info "flat look: the files from flat/ are on top"
+else
+    # coming back from flat: these only exist in the flat look and would still change it
+    for rel in .config/fontconfig/conf.d/50-jetbrains.conf .config/matugen/templates/steam.css .config/matugen/templates/zen-user.js \
+               .config/matugen/templates/hyprtoolkit.conf .config/matugen/templates/vencord.css .config/Vencord/themes/flat.theme.css; do
+        if [ -e "$HOME/$rel" ]; then
+            back_up "$HOME/$rel" && rm -f "$HOME/$rel" && info "flat-only file moved to the backup: ~/$rel"
+        fi
+    done
+fi
 
 # older files that were already in these folders (e.g. variants, .bak files): their
 # /home/viggo paths point to a home folder that doesn't exist here, so fix them too
@@ -1361,12 +1423,13 @@ if command -v gsettings >/dev/null; then
     # gtk-3.0/settings.ini (fallback) and xsettingsd/xsettingsd.conf (X11 apps)
     gsettings set org.gnome.desktop.interface gtk-theme 'adw-gtk3-dark' 2>/dev/null \
         && gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark' 2>/dev/null \
-        && gsettings set org.gnome.desktop.interface cursor-theme 'breeze_cursors' 2>/dev/null \
+        && gsettings set org.gnome.desktop.interface cursor-theme "$CURSOR" 2>/dev/null \
         && gsettings set org.gnome.desktop.interface cursor-size 24 2>/dev/null \
         && gsettings set org.gnome.desktop.interface icon-theme 'rice' 2>/dev/null \
-        && gsettings set org.gnome.desktop.interface font-name 'Inter 11' 2>/dev/null \
+        && gsettings set org.gnome.desktop.interface font-name "$UI_FONT" 2>/dev/null \
+        && gsettings set org.gnome.desktop.interface document-font-name "$UI_FONT" 2>/dev/null \
         && gsettings set org.gnome.desktop.interface monospace-font-name 'JetBrainsMono Nerd Font 11' 2>/dev/null \
-        && info "GTK: theme adw-gtk3-dark, dark mode, cursor breeze_cursors 24, icons rice (white folders), font Inter 11"
+        && info "GTK: theme adw-gtk3-dark, dark mode, cursor $CURSOR 24, icons rice, font $UI_FONT"
     # no blueman icon in the tray (Waybar has its own bluetooth module); blueman-applet keeps running
     gsettings set org.blueman.general plugin-list '["!StatusNotifierItem"]' 2>/dev/null \
         && info "blueman tray icon off"
@@ -1407,7 +1470,7 @@ info "Accent color: put pictures into ~/Wallpapers and pick one in Waypaper; mat
 info "Overview of every keybind and feature: riceoverview"
 info "Neovim: the first start of nvim downloads LazyVim and its plugins (needs internet, takes a moment)."
 if [ "$VENCORD_MANUAL" -eq 1 ]; then
-    info "Discord glass by hand: close Discord, then:"
+    info "Discord by hand: close Discord, then:"
     info "  curl -L -o ~/vencord-installer https://github.com/Vencord/Installer/releases/latest/download/VencordInstallerCli-linux && chmod +x ~/vencord-installer && sudo ~/vencord-installer -install -branch stable"
 fi
 info "Steam: main window still black? Open Big Picture once and leave it again."

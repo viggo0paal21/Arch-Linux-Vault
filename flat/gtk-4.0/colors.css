@@ -1,0 +1,11 @@
+:root {
+    --window-fg-color: #ffffff;
+    --view-fg-color: #ffffff;
+    --headerbar-fg-color: #ffffff;
+    --sidebar-fg-color: #ffffff;
+    --popover-fg-color: #ffffff;
+    --dialog-fg-color: #ffffff;
+    --card-fg-color: #ffffff;
+    --border-dim: #474747;
+    --surface: #131313;
+}

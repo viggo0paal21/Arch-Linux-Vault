@@ -1,0 +1,10 @@
+/* Steam (Millennium's quick.css), written by matugen:
+   change the template ~/.config/matugen/templates/steam.css, not this file */
+body {
+    background: {{colors.surface.default.hex}} !important;
+}
+
+* {
+    border-radius: 0 !important;
+    font-family: "JetBrainsMono Nerd Font Propo" !important;
+}

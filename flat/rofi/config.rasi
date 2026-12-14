@@ -1,0 +1,9 @@
+configuration {
+    font: "JetBrainsMono Nerd Font Propo 12";
+    wayland-layer: "overlay";
+    show-icons: true;
+    terminal: "kitty";
+    drun-display-format: "{name}";
+}
+
+@theme "Modern-Theme"

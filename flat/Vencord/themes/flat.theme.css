@@ -1,0 +1,95 @@
+/**
+ * @name Flat
+ * @description Midnight (refact0r) with the matugen colors of the flat rice: solid surface, square, JetBrainsMono.
+ * @author viggo (Basis: refact0r/midnight-discord)
+ * @version 1.0.0
+ */
+/* written by matugen: change the template ~/.config/matugen/templates/vencord.css, not this file */
+@import url('https://refact0r.github.io/midnight-discord/build/midnight.css');
+
+body {
+    --font: 'JetBrainsMono Nerd Font Propo';
+    --code-font: 'JetBrains Mono Nerd Font';
+    font-weight: 400;
+
+    /* 10 px between the panels like the Hyprland gaps, 2 px lines like the window borders */
+    --gap: 10px;
+    --divider-thickness: 2px;
+    --border-thickness: 2px;
+
+    --animations: on;
+    --list-item-transition: 0.2s ease;
+    --dms-icon-svg-transition: 0.4s ease;
+    --border-hover-transition: 0.2s ease;
+
+    --top-bar-height: var(--gap);
+    --top-bar-button-position: titlebar;
+    --top-bar-title-position: off;
+    --subtle-top-bar-title: off;
+    --custom-window-controls: off;
+    --custom-dms-icon: off;
+    --custom-dms-background: off;
+    --background-image: off;
+
+    /* solid, nothing see-through */
+    --transparency-tweaks: off;
+    --remove-bg-layer: off;
+    --panel-blur: off;
+    --bg-floating: #1f1f1f;
+
+    --custom-chatbar: off;
+    --small-user-panel: on;
+}
+
+:root {
+    --colors: on;
+
+    --text-0: #1b1b1b;          /* text on accent buttons */
+    --text-1: #e2e2e2;
+    --text-2: #c6c6c6;
+    --text-3: #c6c6c6;
+    --text-4: #919191;
+    --text-5: #474747;
+
+    --bg-1: #353535;   /* buttons pressed */
+    --bg-2: #2a2a2a;      /* buttons */
+    --bg-3: #131313;                     /* behind the panels */
+    --bg-4: #131313;                     /* panels */
+    --hover: #1f1f1f;
+    --active: #2a2a2a;
+    --active-2: #353535;
+    --message-hover: #1b1b1b;
+
+    --accent-1: #ffffff;
+    --accent-2: #ffffff;
+    --accent-3: #ffffff;
+    --accent-4: #ffffff;
+    --accent-5: #c6c6c6;
+    --accent-new: var(--accent-2);
+    --mention: linear-gradient(to right, #ffffff26 40%, transparent);
+    --mention-hover: linear-gradient(to right, #ffffff1a 40%, transparent);
+    --reply: linear-gradient(to right, #ffffff1a 40%, transparent);
+    --reply-hover: linear-gradient(to right, #ffffff10 40%, transparent);
+
+    --online: #40a258;
+    --dnd: #d83a41;
+    --idle: #cc954c;
+    --streaming: #9147ff;
+    --offline: var(--text-4);
+
+    /* the panels get the same line as the windows (border_dim) */
+    --border-light: #474747;
+    --border: #474747;
+    --border-hover: #474747;
+    --button-border: transparent;
+}
+
+/* square like the rest of the flat rice */
+* {
+    border-radius: 0 !important;
+}
+
+/* no window buttons: under Hyprland you close and tile with the keyboard */
+.winButtons_3zSH5d {
+    display: none !important;
+}

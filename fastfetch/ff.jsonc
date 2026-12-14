@@ -8,6 +8,7 @@
     "logo": {
         "type": "builtin",
         "source": "arch_small",
+        "position": "auto",
         "color": { "1": "white", "2": "white" },
         "padding": { "left": 1, "right": 3 }
     },
@@ -15,6 +16,7 @@
 
         // KEYS AND TITLES IN WHITE
     "display": {
+        "disableLinewrap": true,
         "separator": " ",
         "color": { "keys": "90", "title": "bright_white" },
         "percent": { "type": 1 }    // percentages as plain white numbers

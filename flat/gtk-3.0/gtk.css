@@ -1,0 +1,113 @@
+@import url("colors.css");
+
+
+window.background,
+dialog.background,
+messagedialog.background {
+    background-color: @surface;
+}
+
+decoration {
+    box-shadow: none;
+    margin: 0;
+}
+
+window.popup,
+window.popup.background,
+.csd.popup decoration {
+    background-color: transparent;
+    box-shadow: none;
+    border-radius: 0;
+}
+
+menu,
+.menu,
+.context-menu {
+    background-color: @surface;
+    border: none;
+    border-radius: 0;
+    box-shadow: inset 0 0 0 2px @border_dim;
+}
+
+.sidebar,
+.sidebar:backdrop {
+    background-color: transparent;
+    background-image: none;
+}
+
+tooltip,
+tooltip.background {
+    background-color: @surface;
+    border: none;
+    border-radius: 0;
+    box-shadow: inset 0 0 0 2px @border_dim;
+}
+
+
+menubar,
+menubar:backdrop,
+toolbar,
+toolbar:backdrop {
+    background-color: transparent;
+    background-image: none;
+}
+
+notebook,
+notebook > header,
+notebook > header:backdrop,
+notebook > stack,
+notebook > stack:backdrop {
+    background-color: transparent;
+}
+
+textview text,
+textview text:backdrop {
+    background-color: transparent;
+}
+
+
+headerbar.titlebar,
+headerbar.titlebar:backdrop {
+    background-color: @surface;
+    background-image: none;
+}
+
+list,
+list:backdrop {
+    background-color: transparent;
+    background-image: none;
+}
+
+.view:not(:selected),
+.view:backdrop {
+    background-color: transparent;
+    background-image: none;
+}
+
+button:not(.flat),
+button:not(.flat):backdrop {
+    background-color: rgba(255, 255, 255, 0.1);
+    background-image: none;
+}
+
+button:not(.flat):hover {
+    background-color: rgba(255, 255, 255, 0.15);
+}
+
+button:not(.flat):active,
+button:not(.flat):checked {
+    background-color: rgba(255, 255, 255, 0.25);
+}
+/*
+.titlebar:not(headerbar),
+.titlebar:not(headerbar):backdrop {
+    background-color: @surface;
+    background-image: none;
+}
+
+.titlebar:not(headerbar) headerbar,
+.titlebar:not(headerbar) headerbar:backdrop {
+    background-color: transparent;
+    background-image: none;
+}
+*/
