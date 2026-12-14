@@ -13,6 +13,7 @@ output_path = '~/.config/gtk-3.0/colors.css'
 [templates.gtk4]
 input_path = '~/.config/matugen/templates/gtk4.css'
 output_path = '~/.config/gtk-4.0/colors.css'
+post_hook = 'pgrep -x nautilus >/dev/null && ! hyprctl clients | grep -q "class: org.gnome.Nautilus" && nautilus -q; true'
 
 [templates.icons]
 input_path = '~/.config/matugen/templates/icons.py'
