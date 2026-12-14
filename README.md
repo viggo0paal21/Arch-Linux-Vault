@@ -28,6 +28,26 @@ square folder icons, JetBrainsMono Nerd Font Propo for everything incl. `fontcon
 the text logo).
 Running the other script switches back (everything replaced goes to the backup folder first).
 
+**Both looks, one command:** every run of `install.sh` / `install-flat.sh` also saves its look for my switcher
+[`rice`](home/.local/bin/rice). Run both scripts once (the second one with `--no-packages`), then:
+
+```bash
+rice glass --dry   # only shows what would change
+rice glass         # switch to glass
+rice flat          # switch to flat
+rice               # which look is on
+rice save          # save the look that is on (your changes), without switching
+```
+
+Each look is one archive in `~/.local/share/rice-switch/<look>.tar.gz`: only the files that differ between the
+looks (list at the top of `rice`), the font and cursor settings (gsettings) and the SDDM `theme.conf`. Before every
+switch the look you leave is saved again (your changes stay in it) and copied into `backups/` (the last 10 stay).
+Files not in the list are never touched. A broken archive stops it before anything changes. After the switch
+matugen colors everything with the new look's templates (wallpaper from `awww query`), Discord's theme and window
+transparency are set in Vencord, the cursor and font cache reload; sudo is only asked when the SDDM `theme.conf`
+differs. Restart Zen, Steam, TIDAL, Nautilus and Waypaper yourself, Discord: Ctrl+R.
+Changes in a file of the list (e.g. a keybind in `hyprland.lua`) belong to that look only.
+
 What it does:
 
 1. **Programs:** first `/etc/pacman.conf`: `[multilib]` switched on (Steam, `lib32-mangohud` and `lib32-gamemode` are only there), `Color`, `ParallelDownloads = 5` (a value you set yourself stays; old file: `/etc/pacman.conf.bak-rice`), and AUR builds use every CPU core (`MAKEFLAGS="-j$(nproc)"` in `/etc/makepkg.conf.d/rice.conf`, if not set already). Then `pacman -Syu`, then everything my configs need with `pacman -S --needed`; anything pacman doesn't know comes from the AUR with yay (yay gets installed if missing). TIDAL (`com.mastermindzh.tidal-hifi`) comes from Flathub.
@@ -41,7 +61,7 @@ What it does:
    - **Lock screen picture:** `~/.config/hypr/avatar.png` becomes your account picture (`/var/lib/AccountsService/icons/<you>`, `~/.face.icon` or `~/.face`), else the white Arch logo. On my PC my picture stays.
    - **Waypaper → matugen:** `~/.config/waypaper/config.ini` gets `backend = awww` and the `post_command` from the notes (or is created with wallpapers from `~/Wallpapers`), so every new wallpaper colors the rice.
    - **Lock screen picture:** `/var/lib/sddm-wallpaper` is created for your user (`sudo`), with `sddm/rice/background.jpg` in it until you pick a wallpaper.
-   - **First accent color:** matugen runs once with the wallpaper on the screen (`awww query`) or the one Waypaper set last, so the rice is colored right away (and the lock screen gets that picture).
+   - **First accent color:** matugen runs once with the wallpaper on the screen (`awww query`, or awww's cache when awww isn't running; Waypaper's `config.ini` only as the last resort, it also keeps old entries like the one for "All" monitors), so the rice is colored right away (and the lock screen gets that picture).
 5. **System** (with `sudo`; every system file that is replaced and differs is kept once as `<file>.bak-rice` next to it, a name no program reads; everything comes from [`system/`](system/), which holds the files with the same path as on my PC):
    - **Login screen:** my SDDM theme `rice` → `/usr/share/sddm/themes/rice`, looks like hyprlock (one `Main.qml` for both looks, `theme.conf` decides: glass = blur 0.6, rounded, round picture, thin edges, Inter; flat = no blur, square, no edges, JetBrainsMono; if the wallpaper can't be read it shows `background.jpg` of the theme) (on someone else's PC with `avatar=` empty, so SDDM shows that user's own account picture instead of mine). `/etc/sddm.conf`: `Current=rice` (and the virtual keyboard other themes switch on is switched off); no `/etc/sddm.conf` yet: mine. `/etc/sddm.conf.d/session-log.conf`. `sddm.service` enabled (if another display manager is enabled, only a warning).
    - **`/etc/environment`:** the MangoHud lines (`MANGOHUD=1`, `MANGOHUD_DLSYM=1`, `LD_PRELOAD=/usr/$LIB/mangohud/libMangoHud_opengl.so` (only when MangoHud is installed), `MANGOHUD_CONFIG=read_cfg,no_display,legacy_layout=1`) and the low latency lines (see notes); NVIDIA only: `__GL_SYNC_TO_VBLANK=1`, `__GL_MaxFramesAllowed=1`, `PROTON_ENABLE_NVAPI=1`. A variable that is already there stays as it is (a different value: warning). Backup `/etc/environment.bak-lowlatency`. With `LD_PRELOAD` in there, systemd would print `/usr//mangohud` errors for user services: `environment.d/zz-mangohud.conf` empties it for them.
@@ -90,6 +110,7 @@ Options: `--yes` (no questions; the old rice is moved without asking), `--no-pac
 | `zen-profile/` | your Zen profile (`~/.config/zen/<profile>/`) | Zen glass: the mod "Transparent Zen" (sameerasw) in `chrome/zen-themes/`, `zen-themes.json` (mod list), `chrome/zen-themes.css`, `user.js` (transparency on, 0.6 black, 3 px blur, no grey veil on unfocused windows) |
 | `home/.local/bin/check-direct-scanout` | `~/.local/bin/` | Super + Home (bind in `performance.lua`) |
 | `home/.local/bin/sddm-wallpaper` | `~/.local/bin/` | copies the wallpaper Waypaper just set to `/var/lib/sddm-wallpaper/current` with rights 644 (`install -m 644`: SDDM runs as its own user, a wallpaper only you may read would stay black there), so the SDDM login screen always shows the same picture as the desktop (called by Waypaper, see notes) |
+| `home/.local/bin/rice` | `~/.local/bin/` | `rice glass` / `rice flat` = switch between the two looks in one go, `rice` = which look is on, `--dry` = only show what would change, `rice save` = save the look that is on; see "Both looks, one command" above |
 | `home/.local/bin/riceoverview` | `~/.local/bin/` | `riceoverview` = one window in the look of the rice with four pages: **Keys** (every keybind in `hypr/*.lua`, with a warning when a program it starts isn't installed), **Colors** (wallpaper, the accent / border / text-on-accent colors matugen made from it, and every file matugen writes), **Startup** (what starts with Hyprland, environment variables) and **Files** (every config file of the rice). The search filters all pages. Every file and line has a Neovim button: Hyprland opens it at that line in a new kitty window (riceoverview asks Hyprland through its socket, it doesn't start programs itself). Reads the configs again when they change; Esc clears the search, then closes. Only reads: the first thing it does is make the kernel forbid itself to change files or start programs (Landlock + seccomp). `riceoverview --text` prints the keybinds. Needs `python-gobject`, `gtk4` |
 | `home/.local/bin/lll-check` | `~/.local/bin/` | `lll-check` (optional: seconds to wait, default 5) = switch to a game within 5 s, then it shows whether the low latency layer is loaded in the focused window and its child processes (gamescope): **AN** / **AUS** per Vulkan process with mode and queue depth (reads `/proc/<pid>/maps`). If it isn't loaded it looks for the reason: `LOW_LATENCY_LAYER` missing or not exactly `1`, `DISABLE_LOW_LATENCY_LAYER` set, layer file not in the game's search paths, library missing or 32/64-bit mismatch, plus a load test with `vulkaninfo` |
 | `home/.local/bin/dfetch` | `~/.local/bin/` | `dfetch` = fastfetch alone in the window: clears it (so the typed command is gone), runs fastfetch, hides the cursor and waits for one key; after the key the window is cleared again and the normal prompt comes back. When the accent color changes it shows itself again at once, in the same window, with the new logo and colors: every open dfetch leaves a file named after its process number in `$XDG_RUNTIME_DIR/dfetch`, matugen's fastfetch hook runs `dfetch --reload` right after it painted the new logo, and that sends each open dfetch the signal `USR1` (only processes that really are a dfetch; old numbers are removed). Ctrl+C or closing the window also cleans up. A zsh script, so fastfetch still shows `zsh` as the shell. For a separate window that only shows fastfetch: `kitty zsh -c 'fastfetch; printf "\033[?25l"; sleep infinity' &` |

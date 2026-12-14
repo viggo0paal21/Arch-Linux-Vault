@@ -1,0 +1,185 @@
+#!/usr/bin/env bash
+# rice - switch between the two looks of my rice: glass and flat
+#
+#   rice               which look is on
+#   rice flat          switch to flat  (the look you leave is saved first, your changes stay)
+#   rice glass         switch to glass
+#   rice flat --dry    only show what would change, change nothing
+#   rice save          save the look that is on right now (e.g. before you try something)
+#
+# Every look is one archive: ~/.local/share/rice-switch/<look>.tar.gz
+# It holds only the files below (the ones that differ between the looks), the font and
+# cursor settings (gsettings) and the theme.conf of the SDDM theme.
+# Before every switch the files as they are now go into backups/ (the last 10 stay).
+# Files that are not in the list are never touched.
+set -euo pipefail
+
+DIR="$HOME/.local/share/rice-switch"
+SDDM_CONF=/usr/share/sddm/themes/rice/theme.conf
+GKEYS=(font-name document-font-name monospace-font-name cursor-theme)
+
+FILES=(
+    .config/hypr/hyprland.lua .config/hypr/borders.lua .config/hypr/hyprlock.conf
+    .config/hypr/hyprtoolkit.conf .config/hypr/system.lua
+    .config/waybar/config.jsonc .config/waybar/style.css
+    .config/rofi/Modern-Theme.rasi .config/rofi/config.rasi
+    .config/kitty/kitty.conf
+    .config/swaync/style.css .config/swayosd/style.css
+    .config/gtk-3.0/gtk.css .config/gtk-3.0/settings.ini .config/gtk-4.0/gtk.css
+    .config/matugen/config.toml
+    .config/matugen/templates/gtk3.css .config/matugen/templates/gtk4.css
+    .config/matugen/templates/kitty.conf .config/matugen/templates/rofi.rasi
+    .config/matugen/templates/swaync.css .config/matugen/templates/swayosd.css
+    .config/matugen/templates/tidal.css .config/matugen/templates/waybar.css
+    .config/matugen/templates/icons.py .config/matugen/templates/steam.css
+    .config/matugen/templates/zen-user.js .config/matugen/templates/hyprtoolkit.conf
+    .config/matugen/templates/vencord.css
+    .config/qt6ct/qt6ct.conf
+    .config/Vencord/themes/glass.theme.css
+    .config/fontconfig/conf.d/50-jetbrains.conf
+    .config/fastfetch/config.jsonc
+    .config/millennium/quick.css
+    .local/bin/riceoverview
+    .local/share/icons/default/index.theme
+)
+# Zen: the user.js of the profile Zen starts with
+zen_prof="$(sed -n 's/^Default=//p' "$HOME/.config/zen/installs.ini" 2>/dev/null | head -n1)"
+[ -n "$zen_prof" ] && [ -d "$HOME/.config/zen/$zen_prof" ] && FILES+=(".config/zen/$zen_prof/user.js")
+
+say() { printf '%s\n' "$*"; }
+die() { printf 'rice: %s\n' "$*" >&2; exit 1; }
+
+# save <look> [<root> <settings file> <sddm theme.conf>]: the files from <root> (default ~)
+save() {
+    local look="$1" root="${2:-$HOME}" settings="${3:-}" sddm="${4:-$SDDM_CONF}" tmp f k
+    local have=()
+    tmp="$(mktemp -d)"
+    mkdir "$tmp/rice-switch"
+    if [ -n "$settings" ]; then
+        cp "$settings" "$tmp/rice-switch/settings"
+    else
+        for k in "${GKEYS[@]}"; do
+            printf '%s %s\n' "$k" "$(gsettings get org.gnome.desktop.interface "$k")"
+        done > "$tmp/rice-switch/settings"
+    fi
+    [ -r "$sddm" ] && cp "$sddm" "$tmp/rice-switch/sddm-theme.conf"
+    for f in "${FILES[@]}"; do
+        [ -f "$root/$f" ] && have+=("$f")
+    done
+    mkdir -p "$DIR"
+    tar -czf "$DIR/$look.tar.gz.new" -C "$root" "${have[@]}" -C "$tmp" rice-switch
+    tar -tzf "$DIR/$look.tar.gz.new" > /dev/null                  # readable? then replace the old one
+    mv -f "$DIR/$look.tar.gz.new" "$DIR/$look.tar.gz"
+    rm -rf "$tmp"
+    say "saved: $look (${#have[@]} files) -> $DIR/$look.tar.gz"
+}
+
+# which files would change: archive <-> what is in ~ now
+changes() {
+    local archive="$1" f tmp
+    tmp="$(mktemp -d)"
+    tar -xzf "$archive" -C "$tmp"
+    for f in "${FILES[@]}"; do
+        if [ -f "$tmp/$f" ]; then
+            cmp -s "$tmp/$f" "$HOME/$f" 2>/dev/null || say "  change  ~/$f"
+        elif [ -e "$HOME/$f" ]; then
+            say "  remove  ~/$f   (only the other look has it; it stays in the backup)"
+        fi
+    done
+    rm -rf "$tmp"
+}
+
+current="$(cat "$DIR/current" 2>/dev/null || true)"
+target="${1:-}"
+dry=0; [ "${2:-}" = "--dry" ] && dry=1
+
+case "$target" in
+    "")
+        say "look now: ${current:-unknown}   (saved: $(cd "$DIR" 2>/dev/null && ls ./*.tar.gz 2>/dev/null | sed 's|^\./||; s|\.tar\.gz$||' | tr '\n' ' '))"
+        exit 0 ;;
+    save)
+        [ -n "$current" ] || die "unknown which look is on: rice save-as glass|flat"
+        save "$current"; exit 0 ;;
+    save-as)
+        [ "${2:-}" = glass ] || [ "${2:-}" = flat ] || die "rice save-as glass|flat"
+        save "$2"; echo "$2" > "$DIR/current"; exit 0 ;;
+    import)        # import <look> <root> <settings> <sddm theme.conf>: used once to set up glass from the vault
+        save "$2" "$3" "$4" "$5"; exit 0 ;;
+    glass|flat) ;;
+    *) die "rice [glass|flat] [--dry] | rice save" ;;
+esac
+
+A="$DIR/$target.tar.gz"
+[ -f "$A" ] || die "no saved $target look ($A)"
+tar -tzf "$A" > /dev/null || die "$A is broken, nothing changed"
+[ -n "$current" ] || die "unknown which look is on now: first  rice save-as glass  or  rice save-as flat"
+
+if [ "$dry" = 1 ]; then
+    say "rice $target would:"
+    changes "$A"
+    exit 0
+fi
+[ "$current" = "$target" ] && { say "already $target (rice save keeps your changes in it)"; exit 0; }
+
+# 1. keep the look you leave, with your changes, and a backup of it
+save "$current"
+mkdir -p "$DIR/backups"
+cp "$DIR/$current.tar.gz" "$DIR/backups/$(date +%Y-%m-%d_%H%M%S)-$current.tar.gz"
+ls -1t "$DIR"/backups/*.tar.gz | tail -n +11 | xargs -r rm -f       # only the last 10 backups stay
+
+# 2. the files of the new look (files only the old look has are removed: they are in the backup)
+T="$(mktemp -d)"
+tar -xzf "$A" -C "$T"
+for f in "${FILES[@]}"; do
+    if [ -f "$T/$f" ]; then
+        mkdir -p "$HOME/$(dirname "$f")"
+        cmp -s "$T/$f" "$HOME/$f" 2>/dev/null || cp -p "$T/$f" "$HOME/$f"
+    elif [ -e "$HOME/$f" ]; then
+        rm -f "$HOME/$f"
+    fi
+done
+
+# 3. font and cursor settings
+while read -r k v; do
+    gsettings set org.gnome.desktop.interface "$k" "$v"
+done < "$T/rice-switch/settings"
+cursor="$(sed -n "s/^cursor-theme '\(.*\)'$/\1/p" "$T/rice-switch/settings")"
+
+# 4. Discord: the theme of the look, window transparency only in glass
+if [ -f "$HOME/.config/Vencord/settings/settings.json" ]; then
+    python3 - "$HOME/.config/Vencord/settings/settings.json" "$target" <<'PY'
+import json, sys
+p, look = sys.argv[1], sys.argv[2]
+d = json.load(open(p))
+on, off = ('flat.theme.css', 'glass.theme.css') if look == 'flat' else ('glass.theme.css', 'flat.theme.css')
+t = d.setdefault('enabledThemes', [])
+if off in t: t.remove(off)
+if on not in t: t.append(on)
+d['transparent'] = look == 'glass'
+json.dump(d, open(p, 'w'), indent=4)
+PY
+fi
+
+# 5. SDDM theme.conf (a system file: asks for your password, only if it differs)
+if [ -f "$T/rice-switch/sddm-theme.conf" ] && [ -f "$SDDM_CONF" ] && ! cmp -s "$T/rice-switch/sddm-theme.conf" "$SDDM_CONF"; then
+    sudo install -m 644 "$T/rice-switch/sddm-theme.conf" "$SDDM_CONF" && say "SDDM: $target"
+fi
+rm -rf "$T"
+echo "$target" > "$DIR/current"
+
+# 6. reload: matugen colors everything with the templates of the new look and restarts
+#    waybar, kitty, swaync, swayosd, hyprland; then cursor, fonts, file dialogs
+# the wallpaper on the screen now: awww knows it (waypaper's config.ini also keeps
+# old entries, e.g. the one for "All" monitors, so it is not asked)
+wp="$(awww query 2>/dev/null | sed -n 's/.*image: //p' | head -n1 || true)"
+if [ ! -f "$wp" ]; then      # awww not running: the picture awww set last (its cache)
+    c="$(ls -t "${XDG_CACHE_HOME:-$HOME/.cache}"/awww/*/* 2>/dev/null | head -n1 || true)"
+    [ -n "$c" ] && wp="$(tr '\0' '\n' < "$c" | tail -n1)"
+fi
+[ -f "$wp" ] && matugen image "$wp" --source-color-index 0 -q -t scheme-content || say "matugen: no wallpaper found, colors stay"
+[ -n "$cursor" ] && hyprctl setcursor "$cursor" 24 > /dev/null
+fc-cache -f > /dev/null 2>&1 || true
+systemctl --user restart xdg-desktop-portal-gtk 2>/dev/null || true
+
+say "look now: $target"
+say "restart these yourself (they read their look only at start): Zen, Steam, TIDAL, Nautilus, Waypaper; Discord: Ctrl+R"

@@ -14,6 +14,8 @@
 #                             JetBrainsMono everywhere, Adwaita cursor.
 #                             = everything from glass + the files in flat/ on top
 #  Running the other one switches between them (old files go to the backup).
+#  Each run also saves its look for the switcher "rice" (~/.local/bin/rice):
+#  after running both scripts once, "rice glass" / "rice flat" switch in one go.
 #
 #  1. pacman.conf: [multilib] (Steam, lib32-*), Color, ParallelDownloads;
 #     makepkg builds on all CPU cores; then installs the programs my configs
@@ -205,7 +207,7 @@ for arg in "$@"; do
         --no-packages) DO_PACKAGES=0 ;;
         --flat)        RICE=flat ;;
         --glass)       RICE=glass ;;
-        -h|--help)     sed -n '2,56p' "$SCRIPT" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help)     sed -n '2,58p' "$SCRIPT" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *)             echo "unknown option: $arg (see --help)"; exit 1 ;;
     esac
 done
@@ -1052,8 +1054,14 @@ first_accent() {
     local wp="" w
     command -v matugen >/dev/null || { info "accent color: white until matugen is installed and you pick a wallpaper"; return 0; }
     if command -v awww >/dev/null; then
-        wp="$(awww query 2>/dev/null | sed -n 's/.*image: //p' | head -n1)"
+        wp="$(awww query 2>/dev/null | sed -n 's/.*image: //p' | head -n1 || true)"
     fi
+    # awww not running: the picture awww set last (its cache: NUL-separated, the path comes last)
+    if [ ! -f "$wp" ]; then
+        w="$(ls -t "${XDG_CACHE_HOME:-$HOME/.cache}"/awww/*/* 2>/dev/null | head -n1 || true)"
+        [ -n "$w" ] && wp="$(tr '\0' '\n' < "$w" | tail -n1)"
+    fi
+    # last resort: Waypaper's config (it also keeps old entries, e.g. the one for "All" monitors)
     if [ ! -f "$wp" ] && [ -f "$HOME/.config/waypaper/config.ini" ]; then
         while IFS= read -r w; do
             w="${w/#\~/$HOME}"
@@ -1217,6 +1225,13 @@ fi
 
 say "3. Copying files"
 [ "$HOME" != "$OLD_HOME" ] && info "your home folder is $HOME: $OLD_HOME in my configs is changed to it"
+
+# the look switcher "rice" knows which look is on: save it first, with your changes in it
+if [ -x "$HOME/.local/bin/rice" ] && [ -s "$HOME/.local/share/rice-switch/current" ]; then
+    "$HOME/.local/bin/rice" save >/dev/null 2>&1 \
+        && info "rice: the look that was on ($(cat "$HOME/.local/share/rice-switch/current")) is saved, with your changes" \
+        || warn "rice: could not save the look that was on (the backup folder still has every replaced file)"
+fi
 
 # another Neovim config (no lazyvim.json = not LazyVim): its files would mix with mine,
 # so it is moved into the backup as a whole, with its plugins and data (nothing is deleted)
@@ -1468,11 +1483,29 @@ fi
 fit_zen
 fit_apps
 
+# the look switcher "rice": this look is saved as it is now, so "rice glass" / "rice flat" can bring it back
+# (only when gsettings works: the saved look also holds the font and cursor settings)
+if [ -x "$HOME/.local/bin/rice" ] && command -v gsettings >/dev/null \
+    && gsettings get org.gnome.desktop.interface font-name >/dev/null 2>&1; then
+    if "$HOME/.local/bin/rice" save-as "$RICE" >/dev/null 2>&1; then
+        info "rice: the $RICE look is saved (~/.local/share/rice-switch/$RICE.tar.gz)"
+    else
+        warn "rice: could not save the $RICE look; later: rice save-as $RICE"
+    fi
+fi
+
 say "Done"
 [ "$BACKED_UP" -gt 0 ] || [ "${#OLD_FOUND[@]}" -gt 0 ] || [ "$OLD_NVIM" -eq 1 ] && info "backup of everything replaced or moved: $BACKUP"
 info "Reboot now: SDDM with my theme, zsh, the environment variables, zram and the GPU settings load at boot."
 info "Accent color: put pictures into ~/Wallpapers and pick one in Waypaper; matugen then colors the whole rice."
 info "Overview of every keybind and feature: riceoverview"
+if [ "$RICE" = flat ]; then other=glass; other_cmd="$VAULT/install.sh --no-packages"
+else other=flat; other_cmd="$VAULT/install-flat.sh --no-packages"; fi
+if [ -f "$HOME/.local/share/rice-switch/$other.tar.gz" ]; then
+    info "Switch the look with one command: rice $other / rice $RICE (look first: rice $other --dry)"
+else
+    info "Both looks with one command: run $other_cmd once, then switch with rice $RICE / rice $other"
+fi
 info "Neovim: the first start of nvim downloads LazyVim and its plugins (needs internet, takes a moment)."
 if [ "$VENCORD_MANUAL" -eq 1 ]; then
     info "Discord by hand: close Discord, then:"
