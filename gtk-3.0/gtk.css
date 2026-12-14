@@ -4,7 +4,7 @@
 window.background,
 dialog.background,
 messagedialog.background {
-    background-color: rgba(0, 0, 0, 0.75);
+    background-color: rgba(0, 0, 0, 0.6);
 }
 
 decoration {
@@ -23,7 +23,7 @@ window.popup.background,
 menu,
 .menu,
 .context-menu {
-    background-color: rgba(0, 0, 0, 0.75);
+    background-color: rgba(0, 0, 0, 0.6);
     border: none;
     border-radius: 17px;
     box-shadow: inset 0 0 0 2px @border_dim;
@@ -37,7 +37,7 @@ menu,
 
 tooltip,
 tooltip.background {
-    background-color: rgba(0, 0, 0, 0.75);
+    background-color: rgba(0, 0, 0, 0.6);
     border: none;
     border-radius: 17px;
     box-shadow: inset 0 0 0 2px @border_dim;
@@ -68,7 +68,7 @@ textview text:backdrop {
 
 headerbar.titlebar,
 headerbar.titlebar:backdrop {
-    background-color: rgba(0, 0, 0, 0.75);
+    background-color: rgba(0, 0, 0, 0.6);
     background-image: none;
 }
 
@@ -101,7 +101,7 @@ button:not(.flat):checked {
 /*
 .titlebar:not(headerbar),
 .titlebar:not(headerbar):backdrop {
-    background-color: rgba(0, 0, 0, 0.75);
+    background-color: rgba(0, 0, 0, 0.6);
     background-image: none;
 }
 
