@@ -69,7 +69,7 @@ hl.config({
         },
         --==== FLOATING WINDOW SNAPPING ====--
         snap = {
-            enabled      = true,
+            enabled      = false,
             window_gap   = 15,
             monitor_gap  = 15,
             respect_gaps = true,
@@ -94,7 +94,7 @@ hl.config({
         blur = {
             enabled = true,
             size = 2,                    -- sharp tinted glass
-            passes = 1,
+            passes = 0,
             contrast = 1.0,              -- neutral: no grey haze (default 0.8916)
             brightness = 1.0,            -- neutral: same brightness as without blur
             vibrancy = 0.0,              -- neutral: same colors as without blur

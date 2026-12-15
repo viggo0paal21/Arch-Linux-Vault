@@ -1,0 +1,50 @@
+/* ZapZap glass: WhatsApp Web like the GTK glass apps.
+   One 0.6 black layer for the whole app, the blur comes from Hyprland.
+   Messages, input field and the selected chat look like GTK buttons:
+   10 % white (incoming), a bit brighter for your own messages.
+   Works only together with zapzap-glass (it makes ZapZap's window see-through).
+   Everything below was measured in ZapZap's DevTools (December 2026). */
+
+/* the one black layer */
+html, body { background: transparent !important; }
+#app { background: rgba(0, 0, 0, 0.6) !important; }
+
+/* WhatsApp's big surfaces: see-through, so there is only that one layer */
+#app .two,                                            /* the whole area behind chat list and chat */
+#app header[data-tab],                                /* the icon column on the very left */
+#app .two section[data-testid],                       /* the right side (start page, open chat) */
+#side, #pane-side,                                    /* the chat list */
+[data-testid="chat-list-search-container"],           /* around the search field */
+header[data-testid="conversation-header"] {           /* top bar of an open chat */
+  background-color: transparent !important;
+}
+
+/* no pattern behind the messages */
+[data-testid^="conversation-background"] { display: none !important; }
+
+/* WhatsApp's colors. They are set on every element, because WhatsApp defines some of
+   them deeper inside the page, where a setting on the page itself would not reach. */
+:root, body, #app, #app * {
+  /* big surfaces: see-through */
+  --WDS-surface-default: transparent !important;                    /* chat list, its rows and header (#161717) */
+  --WDS-background-wash-plain: transparent !important;
+  --WDS-background-wash-inset: transparent !important;
+  --x1eyk6h3: transparent !important;
+  --WDS-systems-chat-background-wallpaper: transparent !important;  /* behind the messages */
+  --WDS-systems-chat-foreground-wallpaper: transparent !important;  /* the pattern's color */
+  --WDS-systems-chat-surface-tray: transparent !important;          /* around the input field */
+  --WDS-components-surface-nav-bar: transparent !important;         /* icon column */
+  --navbar-background: transparent !important;
+  --splashscreen-startup-background: transparent !important;        /* loading screen */
+  --splashscreen-startup-background-plain: transparent !important;
+
+  /* messages and input field like GTK buttons */
+  --WDS-systems-bubble-surface-incoming: rgba(255, 255, 255, 0.1) !important;
+  --incoming-background: rgba(255, 255, 255, 0.1) !important;
+  --WDS-systems-bubble-surface-outgoing: rgba(255, 255, 255, 0.18) !important;
+  --outgoing-background: rgba(255, 255, 255, 0.18) !important;
+  --WDS-systems-bubble-surface-system: rgba(255, 255, 255, 0.1) !important;    /* date chips, notices */
+  --WDS-systems-bubble-surface-e2e: rgba(255, 255, 255, 0.1) !important;
+  --WDS-systems-bubble-surface-business: rgba(255, 255, 255, 0.1) !important;
+  --WDS-systems-chat-surface-composer: rgba(255, 255, 255, 0.1) !important;    /* input field */
+}

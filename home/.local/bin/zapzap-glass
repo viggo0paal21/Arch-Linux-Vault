@@ -1,0 +1,108 @@
+#!/usr/bin/python3
+"""zapzap-glass: start ZapZap with a see-through window, like the GTK glass apps.
+
+Nothing in ZapZap's own files is changed: this script patches ZapZap in memory
+when it starts, so ZapZap updates don't undo it. It makes the window and the
+WhatsApp page see-through and adds ~/.local/share/zapzap-glass/glass.css
+(one 0.6 black layer, see-through panels, messages like GTK buttons).
+In the flat look (rice flat) ZapZap starts completely normal.
+If an update renames what is patched here, ZapZap starts normally (without
+glass) and you get a notification.
+
+    zapzap-glass            start ZapZap (with glass in the glass look)
+    zapzap-glass --check    only check if the patch still fits this ZapZap version
+"""
+import json
+import os
+import subprocess
+import sys
+
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QColor
+
+HOME = os.path.expanduser("~")
+CSS = os.path.join(HOME, ".local/share/zapzap-glass/glass.css")
+LOOK = os.path.join(HOME, ".local/share/rice-switch/current")   # written by "rice"
+
+
+def current_look():
+    try:
+        with open(LOOK, encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def patch():
+    from PyQt6.QtWebEngineCore import QWebEngineScript
+    from zapzap.features.browser.web import page_controller
+    from zapzap.ui.components import main_window
+
+    css = ""
+    if os.path.isfile(CSS):
+        with open(CSS, encoding="utf-8") as f:
+            css = f.read()
+    add_style = ("(() => { const s = document.createElement('style'); s.id = 'zapzap-glass';"
+                 " s.textContent = " + json.dumps(css) + ";"
+                 " (document.head || document.documentElement).appendChild(s); })();")
+
+    # 1. the WhatsApp page: no white background of its own, plus glass.css
+    page_init = page_controller.PageController.__init__
+
+    def page_init_glass(self, *args, **kwargs):
+        page_init(self, *args, **kwargs)
+        self.setBackgroundColor(QColor(0, 0, 0, 0))
+        if css:
+            script = QWebEngineScript()
+            script.setName("zapzap_glass_css")
+            script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentReady)
+            script.setRunsOnSubFrames(False)
+            script.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
+            script.setSourceCode(add_style)
+            self.scripts().insert(script)
+
+    page_controller.PageController.__init__ = page_init_glass
+
+    # 2. the window is see-through (set before it is shown); menu bar and
+    #    account sidebar are glass like a GTK title bar: 0.6 black = 153 of 255
+    setup_view = main_window.MainWindowView._setup_view
+
+    def setup_view_glass(self):
+        setup_view(self)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setStyleSheet(
+            "#MainWindow, #centralwidget, #stackedWidget { background: transparent; }"
+            "QMenuBar#menubar, #browser_sidebar { background: rgba(0, 0, 0, 153); }"
+        )
+
+    main_window.MainWindowView._setup_view = setup_view_glass
+    return css
+
+
+if "--check" in sys.argv:
+    try:
+        found = patch()
+        print("zapzap-glass: patch fits this ZapZap version")
+        if not found:
+            print(f"zapzap-glass: {CSS} is missing - the window is see-through, WhatsApp keeps its own colors")
+        if current_look() == "flat":
+            print("zapzap-glass: the flat look is on, so ZapZap starts without glass right now")
+        sys.exit(0)
+    except Exception as e:
+        print(f"zapzap-glass: patch does NOT fit anymore ({e.__class__.__name__}: {e})")
+        sys.exit(1)
+
+if current_look() != "flat":
+    try:
+        patch()
+    except Exception as e:  # a ZapZap update changed something
+        msg = f"patch does not fit this ZapZap version, starting without glass ({e.__class__.__name__}: {e})"
+        print(f"zapzap-glass: {msg}", file=sys.stderr)
+        try:
+            subprocess.Popen(["notify-send", "zapzap-glass", msg])
+        except OSError:
+            pass
+
+from zapzap.app.application import main  # noqa: E402
+
+sys.exit(main())

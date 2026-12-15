@@ -648,6 +648,18 @@ PY
 }
 
 # sets my glass settings in an app's JSON config; a different old file goes into the backup
+# ZapZap (WhatsApp): its start menu entry starts zapzap-glass instead, which makes ZapZap glass in the
+# glass look and starts it normally in the flat look (ZapZap's own files are never changed)
+fit_zapzap() {
+    local sys d="$HOME/.local/share/applications/com.rtosta.zapzap.desktop"
+    sys="$(ls /usr/share/applications/*zapzap*.desktop 2>/dev/null | head -n1)"
+    [ -n "$sys" ] || return 0          # ZapZap not installed: nothing to do
+    sed "s|^Exec=[^ ]*|Exec=$HOME/.local/bin/zapzap-glass|" "$sys" > "$TMP_FILE"
+    if [ -e "$d" ] && ! cmp -s "$TMP_FILE" "$d"; then back_up "$d"; fi
+    install -D -m 644 "$TMP_FILE" "$d"
+    info "ZapZap: start menu entry starts zapzap-glass (glass only in the glass look)"
+}
+
 json_glass() {         # json_glass <file> <vencord|millennium|tidal>
     local f="$1" state
     state="$(python3 - "$f" "$2" "$TMP_FILE" <<'PY'
@@ -1482,6 +1494,7 @@ fi
 
 fit_zen
 fit_apps
+fit_zapzap
 
 # the look switcher "rice": this look is saved as it is now, so "rice glass" / "rice flat" can bring it back
 # (only when gsettings works: the saved look also holds the font and cursor settings)
