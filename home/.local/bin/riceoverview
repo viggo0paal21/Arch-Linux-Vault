@@ -922,7 +922,7 @@ def css_for(colors):
     a, b, o = colors['accent'][0], colors['border'][0], colors['on_accent'][0]
     m = rgba(a, 0.6)
     return f'''
-window.ro {{ background-color: rgba(0, 0, 0, 0.6); }}
+window.ro {{ background-color: rgba(0, 0, 0, 0.75); }}
 .ro label {{ font-family: "{FONT}"; font-size: 12pt; color: {a}; }}
 .ro .ro-logo {{ font-size: 17pt; }}
 .ro .ro-title {{ font-weight: bold; font-size: 14pt; }}

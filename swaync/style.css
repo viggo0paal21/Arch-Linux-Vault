@@ -1,13 +1,13 @@
 @import url("colors.css");
 
 :root {
-  --cc-bg: rgba(0, 0, 0, 0.6);
+  --cc-bg: rgba(0, 0, 0, 0.75);
   --noti-border-color: transparent;
   --noti-bg: 0, 0, 0;
-  --noti-bg-alpha: 0.6;
+  --noti-bg-alpha: 0.75;
   --noti-bg-darker: rgb(38, 38, 38);
   --noti-bg-hover: rgba(255, 255, 255, 0.05);
-  --noti-bg-focus: rgba(68, 68, 68, 0.6);
+  --noti-bg-focus: rgba(68, 68, 68, 0.75);
   --noti-close-bg: rgb(78, 78, 78);
   --noti-close-bg-hover: rgb(94, 94, 94);
   
@@ -42,7 +42,7 @@
 @define-color noti-bg-darker rgb(38, 38, 38);
 @define-color noti-bg-hover rgb(56, 56, 56);
 @define-color noti-bg-hover-opaque rgb(56, 56, 56);
-@define-color noti-bg-focus rgba(68, 68, 68, 0.6);
+@define-color noti-bg-focus rgba(68, 68, 68, 0.75);
 @define-color noti-close-bg rgba(255, 255, 255, 0.1);
 @define-color noti-close-bg-hover rgba(255, 255, 255, 0.15);
 @define-color text-color rgb(255, 255, 255);

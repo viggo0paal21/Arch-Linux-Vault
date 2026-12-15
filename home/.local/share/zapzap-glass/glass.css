@@ -1,5 +1,5 @@
 /* ZapZap glass: WhatsApp Web like the GTK glass apps.
-   One 0.6 black layer for the whole app, the blur comes from Hyprland.
+   One 0.75 black layer for the whole app, the blur comes from Hyprland.
    Messages, input field and the selected chat look like GTK buttons:
    10 % white (incoming), a bit brighter for your own messages.
    Works only together with zapzap-glass (it makes ZapZap's window see-through).
@@ -7,7 +7,7 @@
 
 /* the one black layer */
 html, body { background: transparent !important; }
-#app { background: rgba(0, 0, 0, 0.6) !important; }
+#app { background: rgba(0, 0, 0, 0.75) !important; }
 
 /* WhatsApp's big surfaces: see-through, so there is only that one layer */
 #app .two,                                            /* the whole area behind chat list and chat */

@@ -1,0 +1,129 @@
+bash <<'END_OF_SCRIPT'
+A=0.75
+set -euo pipefail
+cd ~
+python3 - "$A" <<'PY'
+import re, sys, os, shutil, tarfile, io, time
+try: a = float(sys.argv[1])
+except ValueError: sys.exit(f"not a number: {sys.argv[1]} (use a dot: 0.75)")
+if not 0 < a <= 1: sys.exit("opacity must be between 0 and 1")
+V = {'dec': f"{a:.4f}".rstrip('0').rstrip('.'), 'hex': '%02X' % round(a * 255),
+     'pct': str(round(a * 100)), 'int': str(round(a * 255))}
+S = ".local/share/rice-switch"
+look = open(f"{S}/current").read().strip() if os.path.isfile(f"{S}/current") else ""
+if look not in ("glass", "flat"): sys.exit("unknown which look is on (rice save-as glass) - nothing changed")
+
+# the files of the glass look (while flat is on they wait in glass.tar.gz)
+# file, text around the value, kind of value (? = only a comment, may be missing)
+LOOK = [
+    (".config/kitty/kitty.conf", r'^(background_opacity[ \t]+)[0-9.]+()', 'dec'),
+    (".config/waybar/style.css", r'(@define-color bg-transparent #000000)[0-9a-fA-F]{2}(;)', 'hex'),
+    (".config/rofi/Modern-Theme.rasi", r'^([ \t]*background:[ \t]+rgba \( 000, 000, 000, )[0-9]+( % \);)', 'pct'),
+    (".config/swaync/style.css", r'(--cc-bg: rgba\(0, 0, 0, )[0-9.]+(\))', 'dec'),
+    (".config/swaync/style.css", r'(--noti-bg-alpha: )[0-9.]+(;)', 'dec'),
+    (".config/swaync/style.css", r'(noti-bg-focus:? rgba\(68, 68, 68, )[0-9.]+(\))', 'dec'),
+    (".config/swayosd/style.css", r'(background-color: rgba\(0, 0, 0, )[0-9.]+(\))', 'dec'),
+    (".config/gtk-3.0/gtk.css", r'(background-color: rgba\(0, 0, 0, )[0-9.]+(\))', 'dec'),
+    (".config/gtk-4.0/gtk.css", r'(rgba\(0, 0, 0, )[0-9.]+(\))', 'dec'),
+    (".config/matugen/templates/tidal.css", r'(background: rgba\(0, 0, 0, )[0-9.]+(\) !important)', 'dec'),
+    (".config/Vencord/themes/glass.theme.css", r'(--bg-4: rgba\(0, 0, 0, )[0-9.]+(\))', 'dec'),
+    (".config/millennium/quick.css", r'(background: rgba\(0, 0, 0, )[0-9.]+(\) !important)', 'dec'),
+    (".local/bin/riceoverview", r'(window\.ro \{\{ background-color: rgba\(0, 0, 0, )[0-9.]+(\); \}\})', 'dec'),
+]
+ini = ".config/zen/installs.ini"     # Zen: the profile Zen starts with (like rice)
+zen = next((l.split('=', 1)[1].strip() for l in open(ini) if l.startswith('Default=')), '') if os.path.isfile(ini) else ''
+if not zen: sys.exit(f"no Zen profile in ~/{ini} - nothing changed")
+Z = f".config/zen/{zen}/user.js"
+LOOK += [(Z, r'("mod\.sameerasw\.zen_bg_opacity", ")[0-9.]+(")', 'dec'),
+         (Z, r'("mod\.sameerasw\.zen_transparency_color", "#000000)[0-9a-fA-F]{2}(")', 'hex')]
+# the same file in both looks, only if you have it
+BOTH = [
+    (".config/cava/shaders/rounded_bars.frag", r'(const float BG_ALPHA = )[0-9.]+(;)', 'dec'),
+    (".local/share/zapzap-glass/glass.css", r'(#app \{ background: rgba\(0, 0, 0, )[0-9.]+(\) !important; \})', 'dec'),
+    (".local/share/zapzap-glass/glass.css", r'(One )[0-9.]+( black layer)', 'dec?'),
+    (".local/bin/zapzap-glass", r'(#browser_sidebar \{ background: rgba\(0, 0, 0, )[0-9]+(\); \})', 'int'),
+    (".local/bin/zapzap-glass", r'(one )[0-9.]+( black layer)', 'dec?'),
+    (".local/bin/zapzap-glass", r'(title bar: )[0-9.]+( black = )', 'dec?'),
+    (".local/bin/zapzap-glass", r'( black = )[0-9]+( of 255)', 'int?'),
+]
+# TIDAL's theme: matugen writes it from the template above (glass only)
+TIDAL = [(".var/app/com.mastermindzh.tidal-hifi/config/tidal-hifi/themes/glass.css",
+          r'(background: rgba\(0, 0, 0, )[0-9.]+(\) !important)', 'dec')]
+
+def patch(text, rules, where):    # all rules of one file -> new text, number of values
+    count = 0
+    for _, p, k in rules:
+        s, n = re.subn(p, lambda m: m.group(1) + V[k.rstrip('?')] + m.group(2), text, flags=re.M)
+        if n == 0 and not k.endswith('?'): sys.exit(f"value not found in {where} - nothing changed")
+        text, count = s, count + (0 if k.endswith('?') else n)
+    return text, count
+
+def by_file(rules):
+    d = {}
+    for r in rules: d.setdefault(r[0], []).append(r)
+    return d
+
+def read(f): return open(f, encoding='utf-8', newline='').read()
+
+# 1. check everything first, write nothing
+live = {}                                     # file -> (new text, values, backup?)
+look_files = by_file(LOOK)
+if look == "glass":
+    for f, rules in look_files.items():
+        if not os.path.isfile(f): sys.exit(f"missing: ~/{f} - nothing changed")
+        live[f] = (*patch(read(f), rules, f"~/{f}"), True)
+for f, rules in by_file(BOTH).items():
+    if os.path.isfile(f): live[f] = (*patch(read(f), rules, f"~/{f}"), True)
+t = TIDAL[0][0]                               # (still the flat one? then matugen writes it below)
+if look == "glass" and os.path.isfile(t) and re.search(TIDAL[0][1], read(t), flags=re.M):
+    live[t] = (*patch(read(t), TIDAL, f"~/{t}"), False)
+if look == "flat":
+    arc = f"{S}/glass.tar.gz"
+    if not os.path.isfile(arc): sys.exit(f"no saved glass look (~/{arc}) - nothing changed")
+    with tarfile.open(arc, "r:gz") as t:
+        members = t.getmembers()
+        data = {m.name: t.extractfile(m).read() for m in members if m.isfile()}
+    packed = {}
+    for f, rules in look_files.items():
+        if f not in data: sys.exit(f"missing in glass.tar.gz: {f} - nothing changed")
+        packed[f] = patch(data[f].decode('utf-8'), rules, f"glass.tar.gz: {f}")
+
+# 2. write: backup (first time only) of every file that changes
+for f, (s, n, bak) in live.items():
+    if read(f) != s:
+        if bak and not os.path.exists(f + ".bak-opacity"): shutil.copy2(f, f + ".bak-opacity")
+        open(f, 'w', encoding='utf-8', newline='').write(s)
+    print(f"~/{f:50} {n:2} x {V['dec']}")
+if look == "flat":
+    if any(data[f] != s.encode('utf-8') for f, (s, n) in packed.items()):
+        os.makedirs(f"{S}/backups", exist_ok=True)
+        shutil.copy(arc, f"{S}/backups/{time.strftime('%Y-%m-%d_%H%M%S')}-glass.tar.gz")
+        new = arc + ".new"
+        with tarfile.open(new, "w:gz", format=tarfile.GNU_FORMAT) as t:
+            for m in members:
+                if not m.isfile(): t.addfile(m); continue
+                b = data[m.name]
+                if m.name in packed and packed[m.name][0].encode('utf-8') != b:
+                    b = packed[m.name][0].encode('utf-8'); m.size, m.mtime = len(b), int(time.time())
+                t.addfile(m, io.BytesIO(b))
+        with tarfile.open(new, "r:gz") as t: t.getmembers()      # readable? then replace the old one
+        shutil.copymode(arc, new); os.replace(new, arc)
+    for f, (s, n) in packed.items(): print(f"glass.tar.gz: {f:48} {n:2} x {V['dec']}")
+PY
+if [ "$(cat ~/.local/share/rice-switch/current)" = glass ]; then
+    # matugen writes TIDAL's theme again and reloads waybar, swaync, swayosd, kitty
+    wp="$(awww query 2>/dev/null | sed -n 's/.*image: //p' | head -n1 || true)"
+    if [ ! -f "$wp" ]; then
+        c="$(ls -t "${XDG_CACHE_HOME:-$HOME/.cache}"/awww/*/* 2>/dev/null | head -n1 || true)"
+        [ -n "$c" ] && wp="$(tr '\0' '\n' < "$c" | tail -n1)"
+    fi
+    if [ -f "$wp" ] && matugen image "$wp" --source-color-index 0 -q -t scheme-content; then
+        echo "matugen: waybar, swaync, swayosd reloaded"
+    else
+        echo "matugen did not run: waybar, swaync, swayosd show it after the next wallpaper change"
+    fi
+    echo "done: $A. new kitty windows; restart yourself: Zen, Steam, TIDAL, Nautilus, ZapZap, cava, riceoverview; Discord: Ctrl+R"
+else
+    echo "done: $A in the saved glass look (flat is on): you see it after  rice glass"
+fi
+END_OF_SCRIPT

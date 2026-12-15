@@ -4,7 +4,7 @@
 Nothing in ZapZap's own files is changed: this script patches ZapZap in memory
 when it starts, so ZapZap updates don't undo it. It makes the window and the
 WhatsApp page see-through and adds ~/.local/share/zapzap-glass/glass.css
-(one 0.6 black layer, see-through panels, messages like GTK buttons).
+(one 0.75 black layer, see-through panels, messages like GTK buttons).
 In the flat look (rice flat) ZapZap starts completely normal.
 If an update renames what is patched here, ZapZap starts normally (without
 glass) and you get a notification.
@@ -64,7 +64,7 @@ def patch():
     page_controller.PageController.__init__ = page_init_glass
 
     # 2. the window is see-through (set before it is shown); menu bar and
-    #    account sidebar are glass like a GTK title bar: 0.6 black = 153 of 255
+    #    account sidebar are glass like a GTK title bar: 0.75 black = 191 of 255
     setup_view = main_window.MainWindowView._setup_view
 
     def setup_view_glass(self):
@@ -72,7 +72,7 @@ def patch():
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setStyleSheet(
             "#MainWindow, #centralwidget, #stackedWidget { background: transparent; }"
-            "QMenuBar#menubar, #browser_sidebar { background: rgba(0, 0, 0, 153); }"
+            "QMenuBar#menubar, #browser_sidebar { background: rgba(0, 0, 0, 191); }"
         )
 
     main_window.MainWindowView._setup_view = setup_view_glass
