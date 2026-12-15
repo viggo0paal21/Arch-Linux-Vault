@@ -93,10 +93,14 @@ hl.config({
         },
         blur = {
             enabled = true,
-            size = 2,                    -- frosted glass: strong, soft blur
-            passes = 2,
+            size = 2,                    -- sharp tinted glass
+            passes = 1,
+            contrast = 1.0,              -- neutral: no grey haze (default 0.8916)
+            brightness = 1.0,            -- neutral: same brightness as without blur
+            vibrancy = 0.0,              -- neutral: same colors as without blur
+            noise = 0.0,                 -- no grain
             popups = true,   -- auch Rechtsklick- und Aufklapp-Menues (Popups) blurren
-        }   
+        }
     },
 
         quirks = {
