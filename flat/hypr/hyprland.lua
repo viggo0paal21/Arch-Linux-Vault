@@ -85,9 +85,9 @@ hl.config({
         rounding = 0,
         shadow = {
             enabled        = false,
-            range          = 12,                 -- how far the shadow reaches (px)
-            render_power   = 3,                  -- how fast it fades: 1 = long and soft, 4 = short and hard
-            offset         = { 0, 4 },           -- 4 px lower: light from above
+            range          = 24,                 -- how far the shadow reaches (px)
+            render_power   = 4,                  -- how fast it fades: 1 = long and soft, 4 = short and hard
+            offset         = { 0, 0 },           -- 4 px lower: light from above
             color          = "rgba(000000b3)",   -- active window: black at 70 %
             color_inactive = "rgba(00000066)",   -- inactive windows: black at 40 %
         },

@@ -8,10 +8,11 @@
 
     "logo": {
         // Altes Text-Logo (zum Zurueckwechseln: // hier weg, dafuer die 4 kitty-Zeilen unten auskommentieren)
-         "type": "auto",
+         "type": "file",
          "source": "/home/viggo/.config/fastfetch/logo-gross.txt",
          "height": 25,
          "padding": { "top": 1, "left": 1, "right": 3 },
+         "color": { "1": "white", "2": "white" }
 
         // Weisses Arch-Logo: 40x18 Zellen = 360x360 px bei 9x20-px-Zellen, oben 4 = vertikal mittig.
         // Die .raw zeigt das PNG ueber kitty-Unicode-Platzhalter an -> bleibt beim Resizen am Text kleben.

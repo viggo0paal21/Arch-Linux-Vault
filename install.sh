@@ -91,7 +91,7 @@ PACKAGES=(
     gtk3 gtk4 libadwaita
     adw-gtk-theme                      # GTK 3 theme adw-gtk3-dark (looks like libadwaita)
     adwaita-icon-theme                 # my icon theme "rice" takes everything except the folders from it
-    breeze                             # mouse cursor breeze_cursors (hypr/system.lua)
+    breeze breeze-cursors              # mouse cursor breeze_cursors (hypr/system.lua)
     adwaita-cursors                    # mouse cursor of the flat look (flat/hypr/system.lua)
     xsettingsd                         # theme for X11 apps (Zen runs on XWayland)
     qt6ct qt6-wayland                  # QT_QPA_PLATFORMTHEME=qt6ct (hypr/system.lua), my Qt look in qt6ct/
