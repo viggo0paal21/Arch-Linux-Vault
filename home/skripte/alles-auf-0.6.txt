@@ -28,6 +28,8 @@ LOOK = [
     (".config/matugen/templates/tidal.css", r'(background: rgba\(0, 0, 0, )[0-9.]+(\) !important)', 'dec'),
     (".config/Vencord/themes/glass.theme.css", r'(--bg-4: rgba\(0, 0, 0, )[0-9.]+(\))', 'dec'),
     (".config/millennium/quick.css", r'(background: rgba\(0, 0, 0, )[0-9.]+(\) !important)', 'dec'),
+    (".config/millennium/quick.css", r'(body::before \{[^}\n]*background: rgba\(0, 0, 0, )[0-9.]+(\))', 'dec?'),
+    (".config/millennium/quick.css", r'(game properties = black )[0-9.]+( like kitty)', 'dec?'),
     (".local/bin/riceoverview", r'(window\.ro \{\{ background-color: rgba\(0, 0, 0, )[0-9.]+(\); \}\})', 'dec'),
 ]
 ini = ".config/zen/installs.ini"     # Zen: the profile Zen starts with (like rice)

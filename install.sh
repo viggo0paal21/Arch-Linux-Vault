@@ -647,6 +647,18 @@ PY
     done
 }
 
+# Steam: its start menu entry (and steam:// links) start steam-glass instead. Since the Steam update
+# of 16.12.2026 the main window would get no transparency flags; steam-glass sets them in Steam's
+# UI before Steam starts (both looks, Steam's own files are patched with the same size; see the script)
+fit_steam() {
+    local sys=/usr/share/applications/steam.desktop d="$HOME/.local/share/applications/steam.desktop"
+    [ -f "$sys" ] || return 0          # Steam not installed: nothing to do
+    sed -E "s#^Exec=(/usr/bin/)?steam( |\$)#Exec=$HOME/.local/bin/steam-glass\\2#" "$sys" > "$TMP_FILE"
+    if [ -e "$d" ] && ! cmp -s "$TMP_FILE" "$d"; then back_up "$d"; fi
+    install -D -m 644 "$TMP_FILE" "$d"
+    info "Steam: start menu entry and steam:// links start steam-glass (see-through main window)"
+}
+
 # sets my glass settings in an app's JSON config; a different old file goes into the backup
 # ZapZap (WhatsApp): its start menu entry starts zapzap-glass instead, which makes ZapZap glass in the
 # glass look and starts it normally in the flat look (ZapZap's own files are never changed)
@@ -1518,6 +1530,7 @@ fi
 fit_zen
 fit_apps
 fit_zapzap
+fit_steam
 
 # the look switcher "rice": this look is saved as it is now, so "rice glass" / "rice flat" can bring it back
 # (only when gsettings works: the saved look also holds the font and cursor settings)
@@ -1547,4 +1560,4 @@ if [ "$VENCORD_MANUAL" -eq 1 ]; then
     info "Discord by hand: close Discord, then:"
     info "  curl -L -o ~/vencord-installer https://github.com/Vencord/Installer/releases/latest/download/VencordInstallerCli-linux && chmod +x ~/vencord-installer && sudo ~/vencord-installer -install -branch stable"
 fi
-info "Steam: main window still black? Open Big Picture once and leave it again."
+info "Steam: start it from the start menu (steam-glass sets the window transparency); check: steam-glass --check"
