@@ -1,5 +1,5 @@
 configuration {
-    font: "Inter, JetBrainsMono Nerd Font Propo 12";
+    font: "JetBrainsMono Nerd Font Propo 12";
     wayland-layer: "overlay";
     show-icons: true;
     terminal: "kitty";

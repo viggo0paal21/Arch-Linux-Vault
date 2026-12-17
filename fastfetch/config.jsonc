@@ -16,8 +16,9 @@
         // Weisses Arch-Logo: 40x18 Zellen = 360x360 px bei 9x20-px-Zellen, oben 4 = vertikal mittig.
         // Die .raw zeigt das PNG ueber kitty-Unicode-Platzhalter an -> bleibt beim Resizen am Text kleben.
         // (Die .raw ist fest fuer 40x18 und left 1 gebaut; bei anderen Werten neu erzeugen.)
-        "type": "raw",
-        "source": "/home/viggo/.config/fastfetch/archlinux-logo-white.raw",
+        //"type": "raw",
+        "type": "builtin",
+        //"source": "/home/viggo/.config/fastfetch/archlinux-logo-white.raw",
         "width": 40,
         "height": 18,
         "padding": { "top": 4, "left": 1, "right": 3 },
@@ -27,20 +28,20 @@
     "display": {
         "color": {
             "keys": "white",
-            "title": "bright_white",
-            "output": "bright_white",
+            "title": "white",
+            "output": "white",
             "separator": "90"
         },
         "percent": {
             "color": {
                 "green": "white",
-                "yellow": "bright_white",
-                "red": "bright_white"
+                "yellow": "white",
+                "red": "white"
             }
         },
         "bar": {
             "color": {
-                "elapsed": "bright_white",
+                "elapsed": "white",
                 "total": "90",
                 "border": "90"
             }

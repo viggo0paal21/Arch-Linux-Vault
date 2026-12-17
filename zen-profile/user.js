@@ -27,3 +27,11 @@ user_pref("mod.sameerasw_zen_animations", "1");
 user_pref("mod.sameerasw_zen_compact_sidebar_type", "0");
 user_pref("mod.sameerasw_zen_empty_tab_logo", "0");
 user_pref("mod.sameerasw_zen_light_tint", "2");
+user_pref("browser.display.use_document_fonts", 0); // rice-font
+user_pref("font.default.x-western", "sans-serif"); // rice-font
+user_pref("font.name.sans-serif.x-western", "JetBrainsMono Nerd Font Propo"); // rice-font
+user_pref("font.name.serif.x-western", "JetBrainsMono Nerd Font Propo"); // rice-font
+user_pref("font.name.monospace.x-western", "JetBrainsMono Nerd Font"); // rice-font
+user_pref("font.name.sans-serif.x-unicode", "JetBrainsMono Nerd Font Propo"); // rice-font
+user_pref("font.name.serif.x-unicode", "JetBrainsMono Nerd Font Propo"); // rice-font
+user_pref("font.name.monospace.x-unicode", "JetBrainsMono Nerd Font"); // rice-font

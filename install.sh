@@ -216,7 +216,7 @@ done
 if [ "$RICE" = flat ]; then
     CURSOR=Adwaita; UI_FONT='JetBrainsMono Nerd Font Propo 11'
 else
-    CURSOR=breeze_cursors; UI_FONT='Inter 11'
+    CURSOR=breeze_cursors; UI_FONT='JetBrainsMono Nerd Font Propo 11'
 fi
 
 # questions are read from the keyboard, even when the script itself comes from curl
@@ -658,6 +658,29 @@ fit_zapzap() {
     if [ -e "$d" ] && ! cmp -s "$TMP_FILE" "$d"; then back_up "$d"; fi
     install -D -m 644 "$TMP_FILE" "$d"
     info "ZapZap: start menu entry starts zapzap-glass (glass only in the glass look)"
+    # ZapZap loads ~/.local/share/ZapZap/customizations/global/css/*.css (rice-font.css: JetBrains
+    # for WhatsApp) only with "custom CSS" switched on: [custom] global\css\enabled=true
+    local c="$HOME/.config/ZapZap/ZapZap.conf" state
+    state="$(python3 - "$c" "$TMP_FILE" <<'PY'
+import os, re, sys
+f, out = sys.argv[1:3]
+s = open(f, encoding='utf-8').read() if os.path.exists(f) else ''
+key = 'global\\css\\enabled=true'
+m = re.search(r'^\[custom\]\n((?:(?!\[).*\n?)*)', s, re.M)
+if m and re.search(r'^global\\css\\enabled=true$', m.group(1), re.M): print('same'); sys.exit(0)
+if m:
+    body = re.sub(r'^global\\css\\enabled=.*\n?', '', m.group(1), flags=re.M)
+    s = s[:m.start(1)] + key + '\n' + body + s[m.end(1):]
+else:
+    s = '[custom]\n' + key + '\n' + ('\n' + s if s else '')
+open(out, 'w', encoding='utf-8').write(s); print('changed')
+PY
+)"
+    if [ "$state" = changed ]; then
+        [ -e "$c" ] && back_up "$c"
+        install -D -m 600 "$TMP_FILE" "$c"
+        info "ZapZap: custom CSS on (rice-font.css: JetBrainsMono Nerd Font Propo for WhatsApp)"
+    fi
 }
 
 json_glass() {         # json_glass <file> <vencord|millennium|tidal>
@@ -1305,7 +1328,7 @@ if [ "$RICE" = flat ]; then
     info "flat look: the files from flat/ are on top"
 else
     # coming back from flat: these only exist in the flat look and would still change it
-    for rel in .config/fontconfig/conf.d/50-jetbrains.conf .config/matugen/templates/steam.css .config/matugen/templates/zen-user.js \
+    for rel in .config/matugen/templates/steam.css .config/matugen/templates/zen-user.js \
                .config/matugen/templates/hyprtoolkit.conf .config/matugen/templates/vencord.css .config/Vencord/themes/flat.theme.css; do
         if [ -e "$HOME/$rel" ]; then
             back_up "$HOME/$rel" && rm -f "$HOME/$rel" && info "flat-only file moved to the backup: ~/$rel"

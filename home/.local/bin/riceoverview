@@ -39,7 +39,7 @@ except ImportError:             # Python older than 3.11
 
 HOME = os.path.expanduser('~')
 CONFIG = os.environ.get('XDG_CONFIG_HOME') or os.path.join(HOME, '.config')
-FONT = 'Inter", "JetBrainsMono Nerd Font Propo'
+FONT = 'JetBrainsMono Nerd Font Propo'
 
 # Nerd Font icons
 ICON_ARCH, ICON_SEARCH, ICON_NVIM = '', '', ''
