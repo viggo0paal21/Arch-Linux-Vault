@@ -1,4 +1,6 @@
 # ~/.zshrc
+#
+
 
 # --- History (wird zwischen allen Terminals geteilt) ---
 HISTFILE=~/.local/state/zsh/history
@@ -29,7 +31,6 @@ alias rm='rm --preserve-root=all'
 alias sudo='sudo '
 
 # --- Aus der .bashrc übernommen ---
-alias ls='ls --color=auto'
 alias grep='grep --color=auto'
 export MOZ_ENABLE_WAYLAND=0
 export MANGOHUD=1
@@ -125,3 +126,16 @@ if [[ $RICE_LOOK == flat ]]; then
     zle && zle reset-prompt
   }
 fi
+
+
+
+
+
+
+ff
+
+
+alias ls='eza --icons --group-directories-first --color=never'
+alias ll='eza -l --icons --git --group-directories-first --color=never'
+alias tree='eza --tree --icons --color=never'
+
