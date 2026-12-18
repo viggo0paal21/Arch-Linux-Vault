@@ -1,113 +1,33 @@
-@import url("colors.css");
+@import url("mocha.css");
 
-
-window.background,
-dialog.background,
-messagedialog.background {
-    background-color: rgba(0, 0, 0, 0.75);
+decoration,
+decoration:backdrop {
+  box-shadow: none;
+  margin: 0;
 }
 
-decoration {
-    box-shadow: none;
-    margin: 0;
+* {
+    font-family: JetBrains Mono Nerd Font;
 }
 
-window.popup,
-window.popup.background,
-.csd.popup decoration {
-    background-color: transparent;
-    box-shadow: none;
-    border-radius: 17px;
-}
+@define-color accent @lavender;
 
-menu,
-.menu,
-.context-menu {
-    background-color: rgba(0, 0, 0, 0.75);
-    border: none;
-    border-radius: 17px;
-    box-shadow: inset 0 0 0 2px @border_dim;
-}
-
-.sidebar,
-.sidebar:backdrop {
-    background-color: transparent;
-    background-image: none;
-}
-
-tooltip,
-tooltip.background {
-    background-color: rgba(0, 0, 0, 0.75);
-    border: none;
-    border-radius: 17px;
-    box-shadow: inset 0 0 0 2px @border_dim;
-}
-
-
-menubar,
-menubar:backdrop,
-toolbar,
-toolbar:backdrop {
-    background-color: transparent;
-    background-image: none;
-}
-
-notebook,
-notebook > header,
-notebook > header:backdrop,
-notebook > stack,
-notebook > stack:backdrop {
-    background-color: transparent;
-}
-
-textview text,
-textview text:backdrop {
-    background-color: transparent;
-}
-
-
-headerbar.titlebar,
-headerbar.titlebar:backdrop {
-    background-color: rgba(0, 0, 0, 0.75);
-    background-image: none;
-}
-
-list,
-list:backdrop {
-    background-color: transparent;
-    background-image: none;
-}
-
-.view:not(:selected),
-.view:backdrop {
-    background-color: transparent;
-    background-image: none;
-}
-
-button:not(.flat),
-button:not(.flat):backdrop {
-    background-color: rgba(255, 255, 255, 0.1);
-    background-image: none;
-}
-
-button:not(.flat):hover {
-    background-color: rgba(255, 255, 255, 0.15);
-}
-
-button:not(.flat):active,
-button:not(.flat):checked {
-    background-color: rgba(255, 255, 255, 0.25);
-}
-/*
-.titlebar:not(headerbar),
-.titlebar:not(headerbar):backdrop {
-    background-color: rgba(0, 0, 0, 0.75);
-    background-image: none;
-}
-
-.titlebar:not(headerbar) headerbar,
-.titlebar:not(headerbar) headerbar:backdrop {
-    background-color: transparent;
-    background-image: none;
-}
-*/
+@define-color window_bg_color @base;
+@define-color window_fg_color @text;
+@define-color view_bg_color @base;
+@define-color view_fg_color @text;
+@define-color headerbar_bg_color @mantle;
+@define-color headerbar_fg_color @text;
+@define-color headerbar_backdrop_color @mantle;
+@define-color sidebar_bg_color @mantle;
+@define-color sidebar_fg_color @text;
+@define-color sidebar_backdrop_color @mantle;
+@define-color card_bg_color @surface0;
+@define-color card_fg_color @text;
+@define-color popover_bg_color @surface0;
+@define-color popover_fg_color @text;
+@define-color dialog_bg_color @base;
+@define-color dialog_fg_color @text;
+@define-color accent_bg_color @accent;
+@define-color accent_fg_color @crust;
+@define-color accent_color @accent;

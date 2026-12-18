@@ -2,43 +2,36 @@
 # ==========================================================================
 #  install.sh - puts MY OWN rice from this vault onto an Arch Linux PC
 #
-#  My own setup, built and understood by me (state 13.12.2026):
-#  Hyprland (Lua) + Waybar + rofi + kitty + fastfetch + starship + matugen,
-#  Neovim with LazyVim,
-#  GTK 3 with adw-gtk3-dark + my gtk.css, GTK 4 / libadwaita with my gtk.css.
-#  The old AI-made rice is in legacy-ai/, installed by legacy-ai-help-version.sh.
-#
-#  Two looks of the same rice:
-#    glass (this script):    see-through + blur, rounded, Inter
-#    flat  (install-flat.sh): solid "surface" color from the wallpaper, square,
-#                             JetBrainsMono everywhere, Adwaita cursor.
-#                             = everything from glass + the files in flat/ on top
-#  Running the other one switches between them (old files go to the backup).
-#  Each run also saves its look for the switcher "rice" (~/.local/bin/rice):
-#  after running both scripts once, "rice glass" / "rice flat" switch in one go.
+#  My own setup, built and understood by me (state 19.12.2026):
+#  Catppuccin Mocha with the Lavender accent, everywhere the same colours.
+#  Hyprland (Lua) + Waybar + rofi + kitty + swaync + starship + fastfetch,
+#  GTK 3 (adw-gtk3-dark) and GTK 4 / libadwaita with my own mocha.css,
+#  Neovim with LazyVim, cava + btop in Catppuccin,
+#  JetBrainsMono Nerd Font everywhere in SemiBold (fontconfig/fonts.conf).
+#  The old looks (glass/flat with matugen) are in the git branch old-glass-flat,
+#  their scripts in old-scripts/.
 #
 #  1. pacman.conf: [multilib] (Steam, lib32-*), Color, ParallelDownloads;
 #     makepkg builds on all CPU cores; then installs the programs my configs
 #     need (pacman --needed, AUR via yay)
-#  2. old AI rice still there (Quickshell & co.)? Moves it into the backup
-#     folder so it can't start anymore (asks first, nothing is deleted)
+#  2. leftovers of an old rice (the old AI rice with Quickshell & co., or the
+#     old glass/flat look with matugen) are moved into the backup folder so they
+#     can't start anymore or get in the way (asks first, nothing is deleted)
 #  3. backs up every file it is about to replace, then copies my config files;
 #     my home folder (/home/viggo) in them becomes your home folder; another
 #     Neovim config (not LazyVim) is moved into the backup as a whole;
 #     also ~/.zshrc (your old one goes into the backup)
 #  4. fits the rice to this PC (found before copying, written while copying):
-#     your monitors in hyprland.lua (how many, outputs, resolution, refresh
-#     rate, arrangement), the MangoHud FPS limit for your refresh rate, your
-#     keyboard layout, your name in fastfetch, your picture on the lock screen;
-#     Waypaper -> matugen, the folder for the lock screen picture, the first
-#     accent color from the wallpaper on your screen
+#     your monitors in hypr/hyprland.lua (how many, outputs, resolution,
+#     refresh rate, arrangement), the MangoHud FPS limit for your refresh rate,
+#     your keyboard layout in hypr/settings.lua, your name in fastfetch
 #  5. system (as root, every replaced file backed up as <file>.bak-rice):
 #     my SDDM login theme, MangoHud + low latency lines in /etc/environment,
 #     the low latency Vulkan layer, zsh as login shell, sysctl, earlyoom,
 #     zram, GPU always at full speed (NVIDIA or AMD), services
-#  6. apps and extras: glass in Zen, Discord (Vencord is installed),
-#     Steam (Millennium) and TIDAL switched on; bluetooth at boot, Nautilus as
-#     file manager, GTK theme, fonts
+#  6. apps and extras: bluetooth at boot, Nautilus as file manager, GTK theme,
+#     fonts, Vencord for Discord; then it asks if Discord, Steam, TIDAL,
+#     ZapZap and Zen should get Catppuccin too (catppuccin-apps.sh)
 #
 #  Not copied (would break another PC): fstab, boot/kernel settings,
 #  hostname, users, keyboard layout and language, network/DNS/VPN/firewall.
@@ -53,9 +46,9 @@
 #  Or from an existing copy of the vault:
 #      ~/config-backup/install.sh
 #
-#  Options:  --yes          no questions (the old rice is moved without asking)
+#  Options:  --yes          no questions (old leftovers are moved, the app
+#                           themes are NOT installed without asking)
 #            --no-packages  only copy the files, install nothing
-#            --flat         the flat look (same as install-flat.sh)
 # ==========================================================================
 
 set -euo pipefail
@@ -68,40 +61,33 @@ shopt -s dotglob nullglob
 PACKAGES=(
     # Hyprland and its tools
     hyprland hyprpolkitagent
-    hyprlock                           # lock screen (hypr/hyprlock.conf, looks like my old SDDM theme)
+    hyprlock                           # lock screen (Super + L)
     xdg-desktop-portal xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
     grim slurp wl-clipboard            # screenshots (Super + Shift + S area, Print whole screen) -> ~/Pictures/Screenshots + clipboard
     cliphist                           # clipboard history (Super + Shift + V, picked in rofi)
-    swayosd                            # volume pop-up for the volume keys (swayosd/)
-    # bar, launcher, notifications, terminal (all started in hypr/hyprland.lua)
+    swayosd                            # volume pop-up for the volume keys
+    # bar, launcher, notifications, terminal
     waybar rofi swaync kitty
-    blueman bluez bluez-utils          # blueman-applet in the autostart (pairing agent, auto-connect)
+    blueman bluez bluez-utils          # bluetooth
     adw-bluetooth                      # Bluetooth window (libadwaita), click on the Waybar bluetooth module
     nm-wifi-gui                        # Wi-Fi GUI (libadwaita), click on the Waybar network module
-    awww                               # wallpaper daemon (awww-daemon in the autostart)
-    waypaper                           # wallpaper picker; after every change it runs sddm-wallpaper + matugen
+    awww waypaper                      # wallpaper daemon + picker
     # terminal
     fastfetch starship
-    btop                               # system monitor; theme "matugen" in the accent color (btop/, matugen/templates/btop.theme)
-    # fonts: Inter for the interface (Waybar, rofi, GTK, Qt, hyprlock, Discord, riceoverview) with
-    # JetBrainsMono Nerd Font Propo behind it for the icons, the normal JetBrainsMono Nerd Font in kitty;
-    # Noto as fallback
+    btop cava                          # system monitor + audio visualizer, both in Catppuccin (btop/, cava/)
+    # fonts: JetBrainsMono Nerd Font everywhere (made SemiBold by fontconfig/fonts.conf),
+    # Inter only for my SDDM login theme, Noto as fallback
     fontconfig noto-fonts inter-font ttf-jetbrains-mono-nerd
     # GTK and Qt look
     gtk3 gtk4 libadwaita
-    adw-gtk-theme                      # GTK 3 theme adw-gtk3-dark (looks like libadwaita)
-    adwaita-icon-theme                 # my icon theme "rice" takes everything except the folders from it
-    breeze breeze-cursors              # mouse cursor breeze_cursors (hypr/system.lua)
-    adwaita-cursors                    # mouse cursor of the flat look (flat/hypr/system.lua)
-    xsettingsd                         # theme for X11 apps (Zen runs on XWayland)
-    qt6ct qt6-wayland                  # QT_QPA_PLATFORMTHEME=qt6ct (hypr/system.lua), my Qt look in qt6ct/
+    adw-gtk-theme                      # GTK 3 theme adw-gtk3-dark (looks like libadwaita), my mocha.css on top
+    adwaita-icon-theme
+    breeze breeze-cursors              # mouse cursor breeze_cursors (hypr/fixes.lua)
+    qt6-wayland
     # apps
     nautilus
     code                               # Code - OSS, my editor
-    matugen                            # accent color from the wallpaper (config + templates in matugen/)
-    imagemagick                        # magick: paints the fastfetch logo in the accent color (fastfetch/logo-color.sh)
-    python-gobject                     # riceoverview (overview of the rice, ~/.local/bin/riceoverview; GTK 4 for Python)
-    python                             # the folder icon scripts (make.py / make-accent.py, run by matugen)
+    python                             # install.sh and catppuccin-apps.sh use it
     imv                                # image viewer (default for JPEG/PNG in mimeapps.list)
     mpv                                # video player (default for MP4 in mimeapps.list)
     micro                              # terminal editor (default for empty files in mimeapps.list)
@@ -111,15 +97,15 @@ PACKAGES=(
     gcc tree-sitter-cli                # nvim-treesitter builds its language parsers
     fzf ripgrep fd                     # LazyVim's pickers: find files (Space Space), search text (Space /)
     lazygit                            # git in Neovim (Space g g)
-    discord                            # Vencord for the glass themes in Vencord/themes: official installer, see the end
+    discord                            # Vencord is installed in step 6 (Catppuccin theme: catppuccin-apps.sh)
     zen-browser-bin                    # starts through XWayland, see home/.local/share/applications/zen.desktop
-    arch-update                        # update icon in the tray (hypr/system.lua)
+    arch-update                        # update icon in the tray
     vibrantlinux                       # per-app color saturation
     # gaming (MANGOHUD=1 in hypr/performance.lua, settings in MangoHud/)
     mangohud lib32-mangohud
     gamemode lib32-gamemode            # started automatically for game windows by performance.lua (no launch options)
     steam                              # needs the [multilib] repo
-    millennium                         # Steam themes/plugins (AUR), my Quick CSS in millennium/
+    millennium                         # Steam themes (AUR); catppuccin-apps.sh makes its theme "Catppuccin Mocha Lavender"
     cmake vulkan-headers vulkan-utility-libraries   # to build the low latency Vulkan layer (step 5)
     earlyoom                           # kills the biggest program before the PC freezes when RAM runs out (system/etc/default/earlyoom)
     zram-generator                     # compressed swap in RAM (system/etc/systemd/zram-generator.conf)
@@ -129,25 +115,21 @@ PACKAGES=(
     eza                                # ls / ll / tree in ~/.zshrc
     fetch-git                          # rotating 3D logo (alias fetch in ~/.zshrc, AUR)
     vulkan-tools                       # vulkaninfo: lll-check uses it to test if the layer loads
-    flatpak                            # TIDAL (tidal-hifi) comes from Flathub, my theme in home/.var/
+    flatpak                            # TIDAL (tidal-hifi) comes from Flathub
 )
 
 # Vault folders that are NOT ~/.config folders
-SKIP_DIRS=(home legacy-ai system zen-profile flat)
+SKIP_DIRS=(home system old-scripts)
 
-# My home folder. Some configs have it written in them (hyprlock avatar,
-# fastfetch logo, Waybar/rofi/swayosd imports, qt6ct, GTK bookmarks). While
-# copying it is changed to the home folder of whoever runs this script.
+# My home folder. Some configs have it written in them (GTK bookmarks, imports).
+# While copying it is changed to the home folder of whoever runs this script.
 OLD_HOME="/home/viggo"
 
 # My monitor and the FPS limit that belongs to it. On another PC both are
 # changed to fit its monitors (step 4).
 MY_FPS_CAP=162                         # 170 Hz - 170² / 3600 = 162 (G-Sync stays active below the refresh rate)
 
-# What Waypaper runs after every wallpaper change (see README, notes). Written into its
-# config as it is: Waypaper itself fills in ~ and $wallpaper later.
-# shellcheck disable=SC2016,SC2088
-WAYPAPER_POST='~/.local/bin/sddm-wallpaper $wallpaper ; matugen image $wallpaper --source-color-index 0 -q -t scheme-content'
+# the picture my SDDM login theme shows (system/usr/share/sddm/themes/rice/theme.conf)
 LOCK_PICTURE_DIR=/var/lib/sddm-wallpaper
 
 # "Ultra low latency" in every Vulkan game (also native Linux games): the layer
@@ -176,19 +158,23 @@ ENV_LINES_NVIDIA=(
     "PROTON_ENABLE_NVAPI=1"              # Proton games can offer NVIDIA Reflex
 )
 
-# The old AI rice (Quickshell shell "oled-bw" and its helpers): on a PC that
-# still has it, these would keep it running or get in the way of this rice.
+# Leftovers of an old rice: on a PC that still has them, these would keep it
+# running or get in the way of this rice.
 OLD_RICE=(
+    # the old AI rice (Quickshell shell "oled-bw" and its helpers)
     ".config/quickshell" ".config/oled-bw" ".config/quickshell-old-design" ".config/quickshell (opencode box)"
     ".local/state/quickshell"
     ".config/hyprpanel" ".config/nwg-dock-hyprland"     # the old bar and dock
     ".local/bin/kitty-shell"                             # old kitty shell wrapper
     ".config/fontconfig/conf.d/60-qs-system-font.conf"   # old Quickshell font setting: every "sans-serif" app got Noto Sans
+    ".config/fontconfig/conf.d/50-jetbrains.conf"        # font file of the old glass/flat look (fonts.conf does it now)
     ".config/hypr/hyprland.conf"                         # old-style config next to hyprland.lua
     ".config/waybar/config"                              # Waybar would read it instead of config.jsonc
+    # the old glass/flat look: matugen would keep writing its colours into the configs
+    ".config/matugen"
 )
 OLD_SCRIPTS=(qs "qs-*" quickshell dock fastfetch-fit fastfetch-logo fastfetch-show fastfetch-revert-variants fastfetch-round-logo)
-OLD_FONTS_CONF="c042e3b9e4c142e3"      # sha256 (start) of the old rice's ~/.config/fontconfig/fonts.conf
+OLD_FONTS_CONF="c042e3b9e4c142e3"      # sha256 (start) of the old AI rice's ~/.config/fontconfig/fonts.conf
 
 # ---- helpers -------------------------------------------------------------
 
@@ -199,25 +185,18 @@ VAULT="$(cd "$(dirname "$(readlink -f "${SCRIPT:-.}")")" 2>/dev/null && pwd || t
 BACKUP="$HOME/.config-backup-before-install-$(date +%Y%m%d-%H%M%S)"
 ASSUME_YES=0
 DO_PACKAGES=1
-RICE=glass
 
 for arg in "$@"; do
     case "$arg" in
         --yes|-y)      ASSUME_YES=1 ;;
         --no-packages) DO_PACKAGES=0 ;;
-        --flat)        RICE=flat ;;
-        --glass)       RICE=glass ;;
-        -h|--help)     sed -n '2,58p' "$SCRIPT" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help)     sed -n '2,50p' "$SCRIPT" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *)             echo "unknown option: $arg (see --help)"; exit 1 ;;
     esac
 done
 
-# what differs between the two looks outside the copied files
-if [ "$RICE" = flat ]; then
-    CURSOR=Adwaita; UI_FONT='JetBrainsMono Nerd Font Propo 11'
-else
-    CURSOR=breeze_cursors; UI_FONT='JetBrainsMono Nerd Font Propo 11'
-fi
+CURSOR=breeze_cursors
+UI_FONT='JetBrainsMono Nerd Font Propo 11'
 
 # questions are read from the keyboard, even when the script itself comes from curl
 if { : < /dev/tty; } 2>/dev/null; then TTY=/dev/tty; else TTY=/dev/stdin; fi
@@ -285,23 +264,6 @@ put_file() {           # put_file <source> <target>
     [ -x "$src" ] && mode=755
     install -D -m "$mode" "$TMP_FILE" "$dst"
     COPIED=$((COPIED + 1))
-}
-
-# sets "key = value" in the [Settings] part of an ini file (Waypaper)
-set_ini_key() {        # set_ini_key <file> <key> <value>
-    if grep -qE "^$2[[:space:]]*=" "$1"; then
-        K="$2" V="$3" awk '
-            BEGIN { k = ENVIRON["K"]; v = ENVIRON["V"] }
-            $0 ~ "^" k "[[:space:]]*=" { if (!done) print k " = " v; done = 1; skip = 1; next }
-            skip && /^[ \t]/ { next }          # lines that continued the old value
-            { skip = 0; print }' "$1" > "$TMP_FILE"
-    else
-        K="$2" V="$3" awk '
-            BEGIN { k = ENVIRON["K"]; v = ENVIRON["V"] }
-            { print }
-            /^\[Settings\]/ { print k " = " v }' "$1" > "$TMP_FILE"
-    fi
-    cat "$TMP_FILE" > "$1"
 }
 
 # graphics cards (PCI vendor in /sys/class/drm/card*/device/vendor)
@@ -417,11 +379,9 @@ fit_sddm() {
     for f in Main.qml metadata.desktop avatar.png background.jpg; do
         sys_put "usr/share/sddm/themes/rice/$f"
     done
-    # theme.conf decides the look (Main.qml is the same for both): glass or flat/system/...
+    # theme.conf decides the look
     # on someone else's PC no avatar file = the account picture of that user
     local conf="$VAULT/system/usr/share/sddm/themes/rice/theme.conf"
-    [ "$RICE" = flat ] && [ -f "$VAULT/flat/system/usr/share/sddm/themes/rice/theme.conf" ] \
-        && conf="$VAULT/flat/system/usr/share/sddm/themes/rice/theme.conf"
     home_fixed "$conf" "$TMP_FILE"
     [ "$ME" != "$(basename "$OLD_HOME")" ] && sed -i 's/^avatar=.*/avatar=/' "$TMP_FILE"
     sys_install "$TMP_FILE" /usr/share/sddm/themes/rice/theme.conf
@@ -443,7 +403,7 @@ fit_sddm() {
     fi
     sys_put etc/sddm.conf.d/session-log.conf
     if sysd enable sddm.service; then
-        info "SDDM: theme rice ($RICE look), starts at boot"
+        info "SDDM: theme rice, starts at boot"
     else
         warn "SDDM: theme rice is set, but SDDM is not enabled (another display manager is active: disable it first)"
     fi
@@ -525,257 +485,7 @@ fit_system_tweaks() {
     info "zram: compressed swap in RAM (zstd), at the latest after a reboot"
 }
 
-# the Zen profiles that are really used (installs.ini, else the default in profiles.ini)
-zen_profiles() {
-    local dir
-    for dir in "$HOME/.config/zen" "$HOME/.zen"; do
-        [ -f "$dir/profiles.ini" ] || continue
-        python3 - "$dir" <<'PY' || true
-import configparser, os, sys
-d = sys.argv[1]
-def read(name):
-    c = configparser.ConfigParser(interpolation=None, strict=False)
-    c.optionxform = str
-    c.read(os.path.join(d, name))
-    return c
-paths = []
-ins, prof = read('installs.ini'), read('profiles.ini')
-for sec in ins.sections():
-    if ins[sec].get('Default'):
-        paths.append(ins[sec]['Default'])
-if not paths:
-    for sec in prof.sections():
-        if sec.startswith('Install') and prof[sec].get('Default'):
-            paths.append(prof[sec]['Default'])
-if not paths:
-    for sec in prof.sections():
-        if prof[sec].get('Default') == '1' and prof[sec].get('Path'):
-            paths.append(prof[sec]['Path'])
-for p in dict.fromkeys(paths):
-    full = p if os.path.isabs(p) else os.path.join(d, p)
-    if os.path.isdir(full):
-        print(full)
-PY
-    done
-}
-
-# Zen glass: the mod "Transparent Zen" + its settings (zen-profile/), in every used profile
-fit_zen() {
-    local prof f rel mods=0 profs=()
-    mapfile -t profs < <(zen_profiles)
-    if [ "${#profs[@]}" -eq 0 ]; then
-        info "Zen: no profile yet (start Zen once, then run install.sh again for the glass)"
-        return 0
-    fi
-    if pgrep -x zen >/dev/null || pgrep -x zen-bin >/dev/null; then
-        warn "Zen is open: close it and run install.sh again for the glass (Zen would overwrite the mod list)"
-        return 0
-    fi
-    for prof in "${profs[@]}"; do
-        # the mod's own files
-        while IFS= read -r -d '' f; do
-            rel="${f#"$VAULT"/zen-profile/}"
-            [ "$rel" = "user.js" ] || [ "$rel" = "zen-themes.json" ] || [ "$rel" = "chrome/zen-themes.css" ] && continue
-            put_file "$f" "$prof/$rel"
-        done < <(find "$VAULT/zen-profile" -type f -print0)
-        # mod list: my mod added, mods you already have stay
-        mods="$(python3 - "$VAULT/zen-profile/zen-themes.json" "$prof/zen-themes.json" "$TMP_FILE" <<'PY'
-import json, os, sys
-mine, theirs, out = sys.argv[1:4]
-m = json.load(open(mine))
-try:
-    t = json.load(open(theirs)) if os.path.exists(theirs) else {}
-except Exception:
-    t = {}
-others = [k for k in t if k not in m]
-t.update(m)
-json.dump(t, open(out, 'w'), indent=2)
-print(len(others))
-PY
-)"
-        if [ ! -f "$prof/zen-themes.json" ] || ! python3 -c 'import json,sys; sys.exit(json.load(open(sys.argv[1])) != json.load(open(sys.argv[2])))' "$TMP_FILE" "$prof/zen-themes.json" 2>/dev/null; then
-            [ -f "$prof/zen-themes.json" ] && back_up "$prof/zen-themes.json"
-            cat "$TMP_FILE" > "$prof/zen-themes.json"
-        fi
-        # the CSS Zen builds from the mods: mine, unless you have other mods (Zen rebuilds it then)
-        if [ "$mods" = "0" ]; then
-            put_file "$VAULT/zen-profile/chrome/zen-themes.css" "$prof/chrome/zen-themes.css"
-        else
-            warn "Zen: you have $mods other mod(s); if the glass doesn't show, switch 'Transparent Zen' off and on in Zen's settings (Zen Mods)"
-        fi
-        # settings: my user_pref lines replace the same prefs, the rest of your user.js stays
-        zsrc="$VAULT/zen-profile/user.js"
-        if [ "$RICE" = flat ]; then
-            # flat look: solid surface color from matugen instead of the glass black
-            surface="$(sed -n 's/^@define-color surface \(#[0-9a-fA-F]\{6\}\);.*/\1/p' "$HOME/.config/waybar/colors.css" 2>/dev/null | head -n1)"
-            sed "s|\"mod.sameerasw.zen_transparency_color\", \"#[0-9a-fA-F]*\"|\"mod.sameerasw.zen_transparency_color\", \"${surface:-#131313}\"|" \
-                "$VAULT/zen-profile/user.js" > "$TMP_FILE.zen"
-            zsrc="$TMP_FILE.zen"
-        fi
-        python3 - "$zsrc" "$prof/user.js" "$TMP_FILE" <<'PY'
-import os, re, sys
-mine, theirs, out = sys.argv[1:4]
-BEGIN, END = '// >>> Arch-Linux-Vault (install.sh) >>>', '// <<< Arch-Linux-Vault (install.sh) <<<'
-pref = re.compile(r'^\s*user_pref\(\s*"([^"]+)"')
-m = open(mine).read().splitlines()
-names = {pref.match(l).group(1) for l in m if pref.match(l)}
-t = open(theirs).read().splitlines() if os.path.exists(theirs) else []
-keep, inside = [], False
-for l in t:
-    if l.strip() == BEGIN:
-        inside = True
-    elif l.strip() == END:
-        inside = False
-    elif not inside and not (pref.match(l) and pref.match(l).group(1) in names):
-        keep.append(l)
-while keep and not keep[-1].strip():
-    keep.pop()
-lines = keep + ([''] if keep else []) + [BEGIN] + m + [END]
-open(out, 'w').write('\n'.join(lines) + '\n')
-PY
-        if ! cmp -s "$TMP_FILE" "$prof/user.js"; then
-            [ -f "$prof/user.js" ] && back_up "$prof/user.js"
-            cat "$TMP_FILE" > "$prof/user.js"
-        fi
-        if [ "$RICE" = flat ]; then
-            # from now on matugen writes this profile's user.js with every new wallpaper
-            [ -f "$HOME/.config/matugen/config.toml" ] && sed -i "s|^output_path = '~/.config/zen/[^']*/user.js'|output_path = '$prof/user.js'|" "$HOME/.config/matugen/config.toml"
-            info "Zen: flat look in profile $(basename "$prof") (mod Transparent Zen, solid surface color)"
-        else
-            info "Zen: glass on in profile $(basename "$prof") (mod Transparent Zen, 0.75 black, blur)"
-        fi
-    done
-}
-
-# Steam: its start menu entry (and steam:// links) start steam-glass instead. Since the Steam update
-# of 16.12.2026 the main window would get no transparency flags; steam-glass sets them in Steam's
-# UI before Steam starts (both looks, Steam's own files are patched with the same size; see the script)
-fit_steam() {
-    local sys=/usr/share/applications/steam.desktop d="$HOME/.local/share/applications/steam.desktop"
-    [ -f "$sys" ] || return 0          # Steam not installed: nothing to do
-    sed -E "s#^Exec=(/usr/bin/)?steam( |\$)#Exec=$HOME/.local/bin/steam-glass\\2#" "$sys" > "$TMP_FILE"
-    if [ -e "$d" ] && ! cmp -s "$TMP_FILE" "$d"; then back_up "$d"; fi
-    install -D -m 644 "$TMP_FILE" "$d"
-    info "Steam: start menu entry and steam:// links start steam-glass (see-through main window)"
-}
-
-# sets my glass settings in an app's JSON config; a different old file goes into the backup
-# ZapZap (WhatsApp): its start menu entry starts zapzap-glass instead, which makes ZapZap glass in the
-# glass look and starts it normally in the flat look (ZapZap's own files are never changed)
-fit_zapzap() {
-    local sys d="$HOME/.local/share/applications/com.rtosta.zapzap.desktop"
-    sys="$(ls /usr/share/applications/*zapzap*.desktop 2>/dev/null | head -n1)"
-    [ -n "$sys" ] || return 0          # ZapZap not installed: nothing to do
-    sed "s|^Exec=[^ ]*|Exec=$HOME/.local/bin/zapzap-glass|" "$sys" > "$TMP_FILE"
-    if [ -e "$d" ] && ! cmp -s "$TMP_FILE" "$d"; then back_up "$d"; fi
-    install -D -m 644 "$TMP_FILE" "$d"
-    info "ZapZap: start menu entry starts zapzap-glass (glass only in the glass look)"
-    # ZapZap loads ~/.local/share/ZapZap/customizations/global/css/*.css (rice-font.css: JetBrains
-    # for WhatsApp) only with "custom CSS" switched on: [custom] global\css\enabled=true
-    local c="$HOME/.config/ZapZap/ZapZap.conf" state
-    state="$(python3 - "$c" "$TMP_FILE" <<'PY'
-import os, re, sys
-f, out = sys.argv[1:3]
-s = open(f, encoding='utf-8').read() if os.path.exists(f) else ''
-key = 'global\\css\\enabled=true'
-m = re.search(r'^\[custom\]\n((?:(?!\[).*\n?)*)', s, re.M)
-if m and re.search(r'^global\\css\\enabled=true$', m.group(1), re.M): print('same'); sys.exit(0)
-if m:
-    body = re.sub(r'^global\\css\\enabled=.*\n?', '', m.group(1), flags=re.M)
-    s = s[:m.start(1)] + key + '\n' + body + s[m.end(1):]
-else:
-    s = '[custom]\n' + key + '\n' + ('\n' + s if s else '')
-open(out, 'w', encoding='utf-8').write(s); print('changed')
-PY
-)"
-    if [ "$state" = changed ]; then
-        [ -e "$c" ] && back_up "$c"
-        install -D -m 600 "$TMP_FILE" "$c"
-        info "ZapZap: custom CSS on (rice-font.css: JetBrainsMono Nerd Font Propo for WhatsApp)"
-    fi
-}
-
-json_glass() {         # json_glass <file> <vencord|millennium|tidal>
-    local f="$1" state
-    state="$(python3 - "$f" "$2" "$TMP_FILE" <<'PY'
-import json, os, sys
-f, what, out = sys.argv[1:4]
-try:
-    d = json.load(open(f)) if os.path.exists(f) else {}
-except Exception:
-    print('broken'); sys.exit(0)
-before = json.dumps(d, sort_keys=True)
-if what in ('vencord', 'vencord-flat'):
-    flat = what == 'vencord-flat'
-    d['transparent'] = not flat
-    d['useQuickCss'] = True
-    t = d.setdefault('enabledThemes', [])
-    on, off = ('flat.theme.css', 'glass.theme.css') if flat else ('glass.theme.css', 'flat.theme.css')
-    if off in t:
-        t.remove(off)
-    if on not in t:
-        t.append(on)
-elif what == 'millennium':
-    d.setdefault('themes', {})['activeTheme'] = 'transparent-steam'
-    p = d.setdefault('plugins', {}).setdefault('enabledPlugins', [])
-    if 'steam-linux-transparency' not in p:
-        p.append('steam-linux-transparency')
-elif what == 'tidal':
-    d['theme'] = 'user:glass.css'
-    d['windowTransparency'] = True
-if json.dumps(d, sort_keys=True) == before and os.path.exists(f):
-    print('same'); sys.exit(0)
-json.dump(d, open(out, 'w'), indent=2)
-print('changed')
-PY
-)"
-    case "$state" in
-        same)    return 0 ;;
-        broken)  warn "$f is not valid JSON: left as it is"; return 1 ;;
-        changed) [ -f "$f" ] && back_up "$f"
-                 mkdir -p "$(dirname "$f")"
-                 cat "$TMP_FILE" > "$f" ;;
-    esac
-}
-
-# glass on in Discord (Vencord), Steam (Millennium) and TIDAL: what I switch on by hand
-fit_apps() {
-    local vi
-    # Discord: Vencord settings (window transparency + glass.theme.css), then Vencord itself
-    if [ "$RICE" = flat ]; then
-        json_glass "$HOME/.config/Vencord/settings/settings.json" vencord-flat \
-            && info "Discord: Vencord theme flat.theme.css on, window transparency off"
-    else
-        json_glass "$HOME/.config/Vencord/settings/settings.json" vencord \
-            && info "Discord: Vencord window transparency + theme glass.theme.css on"
-    fi
-    if [ "$DO_PACKAGES" -eq 1 ] && pacman -Q discord >/dev/null 2>&1; then
-        vi="$(mktemp)"
-        if curl -fsSL -o "$vi" https://github.com/Vencord/Installer/releases/latest/download/VencordInstallerCli-linux \
-            && chmod +x "$vi" && timeout 300 sudo "$vi" -install -branch stable >/dev/null 2>&1; then
-            info "Discord: Vencord installed (Discord updated itself and the glass is gone? run install.sh again)"
-        else
-            warn "Vencord could not be installed by itself; do it by hand (see the end)"
-            VENCORD_MANUAL=1
-        fi
-        rm -f "$vi"
-    fi
-    # Steam: Millennium theme transparent-steam + plugin Steam Linux Transparency active
-    if pgrep -x steam >/dev/null || pgrep -x steamwebhelper >/dev/null; then
-        warn "Steam is open: close it and run install.sh again to switch on its glass (Millennium would overwrite it)"
-    elif [ -d /usr/lib/millennium ]; then
-        json_glass "$HOME/.config/millennium/config.json" millennium \
-            && info "Steam: Millennium theme transparent-steam + plugin Steam Linux Transparency active"
-    fi
-    # TIDAL: theme glass + window transparency
-    if [ -d "$HOME/.var/app/com.mastermindzh.tidal-hifi" ] || flatpak info com.mastermindzh.tidal-hifi >/dev/null 2>&1; then
-        json_glass "$HOME/.var/app/com.mastermindzh.tidal-hifi/config/tidal-hifi/config.json" tidal \
-            && info "TIDAL: theme glass + window transparency on"
-    fi
-    return 0
-}
-
-# everything of the old AI rice that is on this PC, one path (relative to ~) per line
+# everything of an old rice that is on this PC, one path (relative to ~) per line
 old_rice_found() {
     local rel name f
     for rel in "${OLD_RICE[@]}"; do
@@ -796,6 +506,10 @@ old_rice_found() {
     # autostart entries and user services that start the old shell or its dock/bar
     for f in "$HOME"/.config/autostart/*.desktop "$HOME"/.config/systemd/user/*.service; do
         [ -f "$f" ] && grep -qE 'quickshell|qs-start|qs-dock|nwg-dock|hyprpanel' "$f" && printf '%s\n' "${f#"$HOME"/}"
+    done
+    # the old glass/flat look: Steam and ZapZap start menu entries that start its *-glass scripts
+    for f in "$HOME/.local/share/applications/steam.desktop" "$HOME/.local/share/applications/com.rtosta.zapzap.desktop"; do
+        [ -f "$f" ] && grep -q -- '-glass' "$f" && printf '%s\n' "${f#"$HOME"/}"
     done
     return 0
 }
@@ -1042,90 +756,31 @@ open(f, 'w').write(s)
 PY
 }
 
-# picture on the lock screen (hyprlock): yours, not mine
-AVATAR_SRC=""
-AVATAR_FROM=""
-detect_avatar() {
-    local f
-    [ "$ME" = "$(basename "$OLD_HOME")" ] && return 0     # my own PC: my picture
-    for f in "/var/lib/AccountsService/icons/$ME" "$HOME/.face.icon" "$HOME/.face"; do
-        if [ -r "$f" ] && [ -s "$f" ]; then
-            AVATAR_SRC="$f"
-            AVATAR_FROM="your account picture ($f)"
-            return 0
-        fi
-    done
-    AVATAR_SRC="$VAULT/fastfetch/archlinux-logo-white.png"
-    AVATAR_FROM="the white Arch logo (no account picture found; yours: replace ~/.config/hypr/avatar.png)"
-}
-
 # applies everything above to the copy of one file before it is compared and installed
 fit_for_pc() {         # fit_for_pc <target> <copy>
     case "$1" in
-        "$HOME/.config/hypr/hyprland.lua")  apply_monitors "$2"; apply_keyboard "$2" ;;
+        "$HOME/.config/hypr/hyprland.lua")  apply_monitors "$2" ;;
+        "$HOME/.config/hypr/settings.lua")  apply_keyboard "$2" ;;
         "$HOME"/.config/MangoHud/*.conf)    apply_fps "$2" ;;
         "$HOME/.config/fastfetch/ff.jsonc") apply_name "$2" ;;
-        "$HOME/.config/hypr/avatar.png")    [ -z "$AVATAR_SRC" ] || cp "$AVATAR_SRC" "$2" ;;
     esac
     return 0
 }
 
-# Waypaper: awww as backend, after every wallpaper change sddm-wallpaper + matugen
-fit_waypaper() {
-    local ini="$HOME/.config/waypaper/config.ini" work
-    if [ ! -f "$ini" ]; then
-        mkdir -p "$(dirname "$ini")"
-        printf '[Settings]\nlanguage = en\nfolder = ~/Wallpapers\nbackend = awww\nmonitors = All\nfill = fill\npost_command = %s\n' \
-            "$WAYPAPER_POST" > "$ini"
-        info "Waypaper: new config (wallpapers from ~/Wallpapers, after every change: sddm-wallpaper + matugen)"
+# Catppuccin for Discord, Steam, TIDAL, ZapZap and Zen (asks first; the apps must be closed)
+fit_app_themes() {
+    local answer=n
+    if [ "$ASSUME_YES" -eq 1 ]; then
+        info "app themes: not installed with --yes; later: $VAULT/catppuccin-apps.sh"
         return 0
     fi
-    work="$(mktemp)"
-    cp "$ini" "$work"
-    set_ini_key "$work" backend awww
-    set_ini_key "$work" post_command "$WAYPAPER_POST"
-    fix_home_in "$work"
-    if cmp -s "$work" "$ini"; then
-        info "Waypaper: already set up"
+    printf '    Catppuccin for Discord, Steam, TIDAL, ZapZap and Zen too (catppuccin-apps.sh)? [Y/n] '
+    read -r answer < "$TTY" || answer=n
+    case "$answer" in n|N|no|nein) info "app themes skipped; later: $VAULT/catppuccin-apps.sh"; return 0 ;; esac
+    if bash "$VAULT/catppuccin-apps.sh"; then
+        info "app themes installed (undo: $VAULT/catppuccin-apps.sh undo)"
     else
-        back_up "$ini"
-        cat "$work" > "$ini"
-        info "Waypaper: backend awww, after every change sddm-wallpaper + matugen (old config.ini is in the backup)"
-    fi
-    rm -f "$work"
-}
-
-# the first accent color right away: matugen with the wallpaper that is on the screen now
-# (awww knows it), or the one Waypaper set last; same as Waypaper's post_command does
-first_accent() {
-    local wp="" w
-    command -v matugen >/dev/null || { info "accent color: white until matugen is installed and you pick a wallpaper"; return 0; }
-    if command -v awww >/dev/null; then
-        wp="$(awww query 2>/dev/null | sed -n 's/.*image: //p' | head -n1 || true)"
-    fi
-    # awww not running: the picture awww set last (its cache: NUL-separated, the path comes last)
-    if [ ! -f "$wp" ]; then
-        w="$(ls -t "${XDG_CACHE_HOME:-$HOME/.cache}"/awww/*/* 2>/dev/null | head -n1 || true)"
-        [ -n "$w" ] && wp="$(tr '\0' '\n' < "$w" | tail -n1)"
-    fi
-    # last resort: Waypaper's config (it also keeps old entries, e.g. the one for "All" monitors)
-    if [ ! -f "$wp" ] && [ -f "$HOME/.config/waypaper/config.ini" ]; then
-        while IFS= read -r w; do
-            w="${w/#\~/$HOME}"
-            if [ -f "$w" ]; then wp="$w"; break; fi
-        done < <(awk '/^wallpaper[ \t]*=/ { sub(/^wallpaper[ \t]*=[ \t]*/, ""); print; f = 1; next }
-                       f && /^[ \t]/ { sub(/^[ \t]+/, ""); print; next }
-                       { f = 0 }' "$HOME/.config/waypaper/config.ini")
-    fi
-    if [ ! -f "$wp" ]; then
-        info "accent color: white until you pick a wallpaper in Waypaper"
-        return 0
-    fi
-    [ -w "$LOCK_PICTURE_DIR" ] && cp -f "$wp" "$LOCK_PICTURE_DIR/current"
-    if matugen image "$wp" --source-color-index 0 -q -t scheme-content >/dev/null 2>&1; then
-        info "accent color from your wallpaper $(basename "$wp"): matugen colored the rice (also the lock screen picture)"
-    else
-        warn "matugen could not color the rice: pick a wallpaper in Waypaper once"
+        warn "app themes not installed (an app was still open?): close the apps, then run $VAULT/catppuccin-apps.sh"
     fi
 }
 
@@ -1142,7 +797,7 @@ fi
 
 # Started on its own (e.g. with curl) instead of from inside the vault?
 # Then download the vault first and start the install.sh in there.
-if [ ! -f "$SCRIPT" ] || [ -z "$VAULT" ] || [ ! -d "$VAULT/hypr" ] || [ ! -d "$VAULT/legacy-ai" ]; then
+if [ ! -f "$SCRIPT" ] || [ -z "$VAULT" ] || [ ! -d "$VAULT/hypr" ] || [ ! -f "$VAULT/catppuccin-apps.sh" ]; then
     say "Getting the vault"
     if ! command -v git >/dev/null; then
         info "git is missing, installing it"
@@ -1167,15 +822,15 @@ if [ ! -f "$SCRIPT" ] || [ -z "$VAULT" ] || [ ! -d "$VAULT/hypr" ] || [ ! -d "$V
     exec bash "$CLONE_DIR/install.sh" "$@" < "$TTY"
 fi
 
-say "Arch-Linux-Vault: my own rice ($RICE look)"
+say "Arch-Linux-Vault: my own rice (Catppuccin Mocha, Lavender)"
 info "Vault:   $VAULT"
 info "Home:    $HOME"
 [ "$DO_PACKAGES" -eq 1 ] && info "1. pacman.conf ([multilib], Color, ParallelDownloads), makepkg on all cores, then install programs (pacman --needed, AUR via yay)"
-info "2. old AI rice (Quickshell & co.) still there: moved into the backup (asks first)"
+info "2. leftovers of an old rice (old AI rice, old glass/flat look with matugen): moved into the backup (asks first)"
 info "3. copy my config files and ~/.zshrc (old versions go to $BACKUP; another Neovim config that is not LazyVim is moved there as a whole)"
-info "4. fit to this PC: monitors (number, resolution, Hz, arrangement), MangoHud FPS limit, keyboard layout, your name, your lock screen picture, Waypaper -> matugen, first accent color"
+info "4. fit to this PC: monitors (number, resolution, Hz, arrangement), MangoHud FPS limit, keyboard layout, your name in fastfetch"
 info "5. system (sudo): SDDM theme rice, MangoHud + low latency lines in /etc/environment, low latency Vulkan layer, zsh as login shell, sysctl, earlyoom, zram, GPU at full speed (NVIDIA/AMD)"
-info "6. apps and extras: $RICE look in Zen, Discord (Vencord), Steam (Millennium), TIDAL; bluetooth, group gamemode, Nautilus, GTK theme, icons, font ${UI_FONT% *}, font cache"
+info "6. apps and extras: bluetooth, group gamemode, Nautilus, GTK theme, font ${UI_FONT% *}, font cache, Vencord; asks about Catppuccin for Discord/Steam/TIDAL/ZapZap/Zen"
 info "not copied: fstab, boot/kernel settings, hostname, users, keyboard layout + language, network/DNS/VPN/firewall"
 
 if [ "$ASSUME_YES" -eq 0 ]; then
@@ -1186,7 +841,7 @@ fi
 
 # put_file and the fitting steps build every file here first
 TMP_FILE="$(mktemp)"
-trap 'rm -f "$TMP_FILE" "$TMP_FILE.zen"' EXIT
+trap 'rm -f "$TMP_FILE"' EXIT
 
 # ---- 1. programs ---------------------------------------------------------
 
@@ -1244,8 +899,8 @@ mapfile -t OLD_FOUND < <(old_rice_found | sort -u)
 if [ "${#OLD_FOUND[@]}" -eq 0 ]; then
     say "2. No old rice found"
 else
-    say "2. Old AI rice found"
-    info "These belong to the old rice (Quickshell & co.); they would start it again or get in the way:"
+    say "2. Leftovers of an old rice found"
+    info "These belong to an old rice (old AI rice or the old glass/flat look); they would start it again or get in the way:"
     for rel in "${OLD_FOUND[@]}"; do info "  ~/$rel"; done
     info "They are moved to $BACKUP/old-rice (nothing is deleted)."
     move_old=1
@@ -1262,23 +917,17 @@ else
             mkdir -p "$BACKUP/old-rice/$(dirname "$rel")"
             mv "$HOME/$rel" "$BACKUP/old-rice/$rel"
         done
-        info "${#OLD_FOUND[@]} old things moved; the old shell no longer starts after logging in again"
+        info "${#OLD_FOUND[@]} old things moved; nothing of the old rice starts anymore after logging in again"
     else
         info "left as they are"
     fi
 fi
 
+
 # ---- 3. files ------------------------------------------------------------
 
 say "3. Copying files"
 [ "$HOME" != "$OLD_HOME" ] && info "your home folder is $HOME: $OLD_HOME in my configs is changed to it"
-
-# the look switcher "rice" knows which look is on: save it first, with your changes in it
-if [ -x "$HOME/.local/bin/rice" ] && [ -s "$HOME/.local/share/rice-switch/current" ]; then
-    "$HOME/.local/bin/rice" save >/dev/null 2>&1 \
-        && info "rice: the look that was on ($(cat "$HOME/.local/share/rice-switch/current")) is saved, with your changes" \
-        || warn "rice: could not save the look that was on (the backup folder still has every replaced file)"
-fi
 
 # another Neovim config (no lazyvim.json = not LazyVim): its files would mix with mine,
 # so it is moved into the backup as a whole, with its plugins and data (nothing is deleted)
@@ -1299,11 +948,10 @@ if grep -qs '^-- set by install.sh for this PC' "$HOME/.config/hypr/hyprland.lua
     PREV_MONITORS="$(grep -E '^hl\.monitor\(' "$HOME/.config/hypr/hyprland.lua" || true)"
 fi
 
-# this PC's monitors, keyboard, name and picture: found now, written while copying (step 4 shows them)
+# this PC's monitors, keyboard and name: found now, written while copying (step 4 shows them)
 detect_monitors
 detect_keyboard
 detect_name
-detect_avatar
 
 # config folders -> ~/.config/<folder>
 for dir in "$VAULT"/*/; do
@@ -1316,58 +964,17 @@ for dir in "$VAULT"/*/; do
     done < <(find "$dir" -type f -print0)
 done
 
-# single files -> ~/.config (starship prompt, Zen as default browser, DXVK low latency)
+# single files -> ~/.config (starship prompt, default apps, DXVK low latency)
 put_file "$VAULT/starship.toml" "$HOME/.config/starship.toml"
 put_file "$VAULT/mimeapps.list" "$HOME/.config/mimeapps.list"
 put_file "$VAULT/dxvk.conf" "$HOME/.config/dxvk.conf"
 
-# home/ -> ~ (scripts in ~/.local/bin, Zen starter in ~/.local/share/applications, Flatpak overrides,
-#            icon theme rice in ~/.local/share/icons)
+# home/ -> ~ (scripts in ~/.local/bin, Zen starter in ~/.local/share/applications, ~/.zshrc)
 while IFS= read -r -d '' f; do
     put_file "$f" "$HOME/${f#"$VAULT"/home/}"
 done < <(find "$VAULT/home" -type f -print0)
 
-# flat look: the files in flat/ on top (only what is different from glass)
-if [ "$RICE" = flat ]; then
-    while IFS= read -r -d '' f; do
-        rel="${f#"$VAULT"/flat/}"
-        case "$rel" in
-            system/*) ;;                                     # SDDM theme.conf: fit_sddm takes it
-            home/*) put_file "$f" "$HOME/${rel#home/}" ;;
-            *)      put_file "$f" "$HOME/.config/$rel" ;;
-        esac
-    done < <(find "$VAULT/flat" -type f -print0)
-    info "flat look: the files from flat/ are on top"
-else
-    # coming back from flat: these only exist in the flat look and would still change it
-    for rel in .config/matugen/templates/steam.css .config/matugen/templates/zen-user.js \
-               .config/matugen/templates/hyprtoolkit.conf .config/matugen/templates/vencord.css .config/Vencord/themes/flat.theme.css; do
-        if [ -e "$HOME/$rel" ]; then
-            back_up "$HOME/$rel" && rm -f "$HOME/$rel" && info "flat-only file moved to the backup: ~/$rel"
-        fi
-    done
-fi
-
-# older files that were already in these folders (e.g. variants, .bak files): their
-# /home/viggo paths point to a home folder that doesn't exist here, so fix them too
-FIXED=0
-if [ "$HOME" != "$OLD_HOME" ]; then
-    for dir in "$VAULT"/*/ "$VAULT/waypaper"; do
-        name="$(basename "${dir%/}")"
-        in_list "$name" "${SKIP_DIRS[@]}" && continue
-        [ -d "$HOME/.config/$name" ] || continue
-        while IFS= read -r -d '' f; do
-            if grep -qIE "$OLD_HOME_RE" "$f" 2>/dev/null; then
-                back_up "$f"
-                fix_home_in "$f"
-                FIXED=$((FIXED + 1))
-            fi
-        done < <(find "$HOME/.config/$name" -type f -size -1000k -print0)
-    done
-fi
-
 info "$COPIED files copied, $BACKED_UP old versions backed up"
-[ "$FIXED" -gt 0 ] && info "$FIXED older files in these folders had $OLD_HOME in them: changed to $HOME"
 
 # ---- 4. fit to this PC ---------------------------------------------------
 
@@ -1379,10 +986,10 @@ elif [ "$MON_EXACT" -eq 0 ] && [ "$ME" = "$(basename "$OLD_HOME")" ]; then
 elif [ "$MON_SAME" -eq 1 ]; then
     info "monitors $MON_HOW: the lines in hyprland.lua already fit (${#MON_LINES[@]} monitor(s), same resolution and refresh rate)"
 else
-    info "monitors $MON_HOW (${#MON_LINES[@]} in hyprland.lua, section MONITOR):"
+    info "monitors $MON_HOW (${#MON_LINES[@]} in hyprland.lua, at the end):"
     for line in "${MON_LINES[@]}"; do info "  $line"; done
     if [ -n "$MON_ORDER" ] && [ "${#MON_LINES[@]}" -gt 1 ]; then
-        info "  arrangement left to right: $MON_ORDER (wrong? swap the position values in hyprland.lua, section MONITOR)"
+        info "  arrangement left to right: $MON_ORDER (wrong? swap the position values in hyprland.lua)"
     fi
 fi
 if [ -n "$FIT_CAP" ]; then
@@ -1395,24 +1002,20 @@ if [ "$MON_EXACT" -eq 0 ] || [ "${#MON_LINES[@]}" -eq 0 ]; then
     warn "  ~/config-backup/install.sh --yes --no-packages"
 fi
 if [ -n "$KB_LAYOUT" ]; then
-    info "keyboard: $KB_LAYOUT${KB_VARIANT:+ ($KB_VARIANT)}${KB_OPTIONS:+, options $KB_OPTIONS} from $KB_FROM"
+    info "keyboard: $KB_LAYOUT${KB_VARIANT:+ ($KB_VARIANT)}${KB_OPTIONS:+, options $KB_OPTIONS} from $KB_FROM (hypr/settings.lua)"
 else
-    warn "keyboard layout of this PC not found: hyprland.lua keeps mine (de)"
+    warn "keyboard layout of this PC not found: settings.lua keeps mine (de)"
 fi
 [ "$FF_NAME" != "Viggo" ] && info "name in fastfetch (ff): $FF_NAME"
-[ -n "$AVATAR_SRC" ] && info "lock screen picture: $AVATAR_FROM"
-fit_waypaper
-# the lock screen (and my SDDM theme) show the wallpaper from here; sddm-wallpaper copies it in
+# my SDDM login theme shows the picture from here
 if [ ! -d "$LOCK_PICTURE_DIR" ] || [ ! -w "$LOCK_PICTURE_DIR" ]; then
     sudo install -d -o "$ME" -g "$(id -gn)" -m 755 "$LOCK_PICTURE_DIR" \
-        && info "folder $LOCK_PICTURE_DIR ready (the lock screen shows the wallpaper from there)"
+        && info "folder $LOCK_PICTURE_DIR ready (the login screen shows the picture from there)"
 fi
 if [ -w "$LOCK_PICTURE_DIR" ] && [ ! -e "$LOCK_PICTURE_DIR/current" ]; then
-    install -m 644 "$VAULT/sddm/rice/background.jpg" "$LOCK_PICTURE_DIR/current" \
-        && info "lock screen picture for now: sddm/rice/background.jpg (until you pick a wallpaper in Waypaper)"
+    install -m 644 "$VAULT/system/usr/share/sddm/themes/rice/background.jpg" "$LOCK_PICTURE_DIR/current" \
+        && info "login screen picture: the one of my SDDM theme (yours: copy a picture to $LOCK_PICTURE_DIR/current)"
 fi
-
-first_accent
 
 # ---- 5. system -----------------------------------------------------------
 
@@ -1486,19 +1089,16 @@ if command -v xdg-mime >/dev/null; then
     xdg-mime default org.gnome.Nautilus.desktop inode/directory && info "Nautilus is the default file manager"
 fi
 if command -v gsettings >/dev/null; then
-    # Wayland GTK apps read the theme from here; the same values are in
-    # gtk-3.0/settings.ini (fallback) and xsettingsd/xsettingsd.conf (X11 apps)
+    # Wayland GTK apps read theme, cursor and font from here (my mocha.css is in gtk-3.0/ and gtk-4.0/)
     gsettings set org.gnome.desktop.interface gtk-theme 'adw-gtk3-dark' 2>/dev/null \
         && gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark' 2>/dev/null \
         && gsettings set org.gnome.desktop.interface cursor-theme "$CURSOR" 2>/dev/null \
         && gsettings set org.gnome.desktop.interface cursor-size 24 2>/dev/null \
-        && gsettings set org.gnome.desktop.interface icon-theme 'rice' 2>/dev/null \
         && gsettings set org.gnome.desktop.interface font-name "$UI_FONT" 2>/dev/null \
         && gsettings set org.gnome.desktop.interface document-font-name "$UI_FONT" 2>/dev/null \
         && gsettings set org.gnome.desktop.interface monospace-font-name 'JetBrainsMono Nerd Font 11' 2>/dev/null \
-        && info "GTK: theme adw-gtk3-dark, dark mode, cursor $CURSOR 24, icons rice, font $UI_FONT"
-    # text snapped to the pixel grid (same as gtk-4.0/settings.ini): without it GTK 4 puts the 2nd and
-    # later lines of a text off the grid and the tops of capitals look cut; grayscale = no "Smooth text"
+        && info "GTK: theme adw-gtk3-dark, dark mode, cursor $CURSOR 24, font $UI_FONT"
+    # text snapped to the pixel grid (same as gtk-4.0/settings.ini); grayscale = no "Smooth text"
     gsettings set org.gnome.desktop.interface font-hinting 'slight' 2>/dev/null || true
     gsettings set org.gnome.desktop.interface font-antialiasing 'grayscale' 2>/dev/null || true
     if gsettings range org.gnome.desktop.interface font-rendering >/dev/null 2>&1; then
@@ -1510,61 +1110,31 @@ if command -v gsettings >/dev/null; then
 fi
 mkdir -p "$HOME/Pictures/Screenshots" "$HOME/Wallpapers" && info "folders ~/Pictures/Screenshots and ~/Wallpapers ready"
 if command -v fc-cache >/dev/null; then
-    fc-cache -f >/dev/null && info "font cache rebuilt"
+    fc-cache -f >/dev/null && info "font cache rebuilt (JetBrainsMono SemiBold everywhere, fontconfig/fonts.conf)"
 fi
-# Steam glass: theme transparent-steam + plugin Steam Linux Transparency (STLT) for Millennium,
-# my Quick CSS (0.75 black over the theme) was copied from millennium/ above
-if [ -d /usr/lib/millennium ]; then   # Millennium is installed (millennium or millennium-git)
-    st_theme="$HOME/.local/share/Steam/millennium/themes/transparent-steam"
-    if [ -d "$st_theme/.git" ]; then
-        git -C "$st_theme" pull --ff-only >/dev/null 2>&1 && info "Steam theme transparent-steam updated"
-    elif [ ! -e "$st_theme" ]; then
-        git clone --depth 1 https://github.com/undyingwraith/transparent-steam "$st_theme" >/dev/null 2>&1 \
-            && info "Steam theme transparent-steam downloaded" \
-            || warn "could not download the Steam theme transparent-steam"
-    fi
-    stlt="$HOME/.local/share/millennium/plugins/steam-linux-transparency.star"
-    mkdir -p "$(dirname "$stlt")"
-    if curl -fsSL -o "$stlt.tmp" https://github.com/NJMRgit/STLT/releases/latest/download/steam-linux-transparency.star; then
-        mv "$stlt.tmp" "$stlt" && info "Steam plugin Steam Linux Transparency downloaded"
+
+# Discord: Vencord (it loads the Catppuccin theme from catppuccin-apps.sh)
+if [ "$DO_PACKAGES" -eq 1 ] && pacman -Q discord >/dev/null 2>&1; then
+    vi="$(mktemp)"
+    if curl -fsSL -o "$vi" https://github.com/Vencord/Installer/releases/latest/download/VencordInstallerCli-linux \
+        && chmod +x "$vi" && timeout 300 sudo "$vi" -install -branch stable >/dev/null 2>&1; then
+        info "Discord: Vencord installed (Discord updated itself and the theme is gone? run install.sh again)"
     else
-        rm -f "$stlt.tmp"
-        warn "could not download the Steam plugin Steam Linux Transparency"
+        warn "Vencord could not be installed by itself; do it by hand (see the end)"
+        VENCORD_MANUAL=1
     fi
+    rm -f "$vi"
 fi
 
-
-fit_zen
-fit_apps
-fit_zapzap
-fit_steam
-
-# the look switcher "rice": this look is saved as it is now, so "rice glass" / "rice flat" can bring it back
-# (only when gsettings works: the saved look also holds the font and cursor settings)
-if [ -x "$HOME/.local/bin/rice" ] && command -v gsettings >/dev/null \
-    && gsettings get org.gnome.desktop.interface font-name >/dev/null 2>&1; then
-    if "$HOME/.local/bin/rice" save-as "$RICE" >/dev/null 2>&1; then
-        info "rice: the $RICE look is saved (~/.local/share/rice-switch/$RICE.tar.gz)"
-    else
-        warn "rice: could not save the $RICE look; later: rice save-as $RICE"
-    fi
-fi
+# Catppuccin for the apps (asks first)
+fit_app_themes
 
 say "Done"
 [ "$BACKED_UP" -gt 0 ] || [ "${#OLD_FOUND[@]}" -gt 0 ] || [ "$OLD_NVIM" -eq 1 ] && info "backup of everything replaced or moved: $BACKUP"
 info "Reboot now: SDDM with my theme, zsh, the environment variables, zram and the GPU settings load at boot."
-info "Accent color: put pictures into ~/Wallpapers and pick one in Waypaper; matugen then colors the whole rice."
-info "Overview of every keybind and feature: riceoverview"
-if [ "$RICE" = flat ]; then other=glass; other_cmd="$VAULT/install.sh --no-packages"
-else other=flat; other_cmd="$VAULT/install-flat.sh --no-packages"; fi
-if [ -f "$HOME/.local/share/rice-switch/$other.tar.gz" ]; then
-    info "Switch the look with one command: rice $other / rice $RICE (look first: rice $other --dry)"
-else
-    info "Both looks with one command: run $other_cmd once, then switch with rice $RICE / rice $other"
-fi
 info "Neovim: the first start of nvim downloads LazyVim and its plugins (needs internet, takes a moment)."
+info "After a Steam update run $VAULT/catppuccin-apps.sh steam again (Steam renames its classes)."
 if [ "$VENCORD_MANUAL" -eq 1 ]; then
     info "Discord by hand: close Discord, then:"
     info "  curl -L -o ~/vencord-installer https://github.com/Vencord/Installer/releases/latest/download/VencordInstallerCli-linux && chmod +x ~/vencord-installer && sudo ~/vencord-installer -install -branch stable"
 fi
-info "Steam: start it from the start menu (steam-glass sets the window transparency); check: steam-glass --check"

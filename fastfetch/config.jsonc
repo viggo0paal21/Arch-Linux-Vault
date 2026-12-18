@@ -1,170 +1,34 @@
-// Das grosse fastfetch: startet mit "fastfetch" ohne Optionen.
-// Das kleine fuer den zsh-Start liegt in ff.jsonc (Alias "ff").
-//
-// Auswaehlen: Zeilen mit // davor sind aus. // weg = an, // davor = aus.
-// Reihenfolge der Zeilen = Reihenfolge der Anzeige.
 {
-    "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
-
-    "logo": {
-        // Altes Text-Logo (zum Zurueckwechseln: // hier weg, dafuer die 4 kitty-Zeilen unten auskommentieren)
-        // "type": "auto",
-        // "source": "/home/viggo/.config/fastfetch/logo-gross.txt",
-        // "height": 25,
-        // "padding": { "top": 1, "left": 1, "right": 3 },
-
-        // Weisses Arch-Logo: 40x18 Zellen = 360x360 px bei 9x20-px-Zellen, oben 4 = vertikal mittig.
-        // Die .raw zeigt das PNG ueber kitty-Unicode-Platzhalter an -> bleibt beim Resizen am Text kleben.
-        // (Die .raw ist fest fuer 40x18 und left 1 gebaut; bei anderen Werten neu erzeugen.)
-        //"type": "raw",
-        "type": "builtin",
-        //"source": "/home/viggo/.config/fastfetch/archlinux-logo-white.raw",
-        "width": 40,
-        "height": 18,
-        "padding": { "top": 4, "left": 1, "right": 3 },
-
-        "color": { "1": "white", "2": "white" }
-    },
-    "display": {
-        "color": {
-            "keys": "white",
-            "title": "white",
-            "output": "white",
-            "separator": "90"
-        },
-        "percent": {
-            "color": {
-                "green": "white",
-                "yellow": "white",
-                "red": "white"
-            }
-        },
-        "bar": {
-            "color": {
-                "elapsed": "white",
-                "total": "90",
-                "border": "90"
-            }
-        }
-    },
-    "modules": [
-        "break",
-        {
-            "type": "custom",
-            "format": "\u001b[38;5;15m┌──────────────────────Hardware──────────────────────┐"
-        },
-        {
-            "type": "host",
-            "key": "󰌢  PC",
-            "keyColor": "bold_bright_white"
-        },
-        {
-            "type": "cpu",
-            "key": "│ ├󰻠 ",
-            "keyColor": "white",
-            "format": "{name} ({core-types})"
-        },
-        {
-            "type": "gpu",
-            "key": "│ ├󰍹 ",
-            "keyColor": "white",
-            "temp": false,
-            "detectionMethod": "pci"
-        },
-        {
-            "type": "memory",
-            "key": "│ ├󰑭 ",
-            "keyColor": "white"
-        },
-        {
-            "type": "disk",
-            "key": "└ └󰋊 ",
-            "keyColor": "white"
-        },
-        {
-            "type": "custom",
-            "format": "\u001b[38;5;15m└────────────────────────────────────────────────────┘"
-        },
-        "break",
-        {
-            "type": "custom",
-            "format": "\u001b[38;5;15m┌──────────────────────Software──────────────────────┐"
-        },
-        {
-            "type": "os",
-            "key": "  OS",
-            "keyColor": "bold_bright_white"
-        },
-        {
-            "type": "kernel",
-            "key": "│ ├󰌽 ",
-            "keyColor": "white"
-        },
-        {
-            "type": "bios",
-            "key": "│ ├󰖡 ",
-            "keyColor": "white"
-        },
-
-        {
-            "type": "shell",
-            "key": "└ └󰞷 ",
-            "keyColor": "white"
-        },
-        "break",
-        {
-            "type": "de",
-            "key": "󰧨  DE",
-            "keyColor": "bold_bright_white"
-        },
-        {
-            "type": "lm",
-            "key": "│ ├󰍁 ",
-            "keyColor": "white"
-        },
-        {
-            "type": "wm",
-            "key": "│ ├󱂬 ",
-            "keyColor": "white"
-        },
-        {
-            "type": "wmtheme",
-            "key": "│ ├󰉦 ",
-            "keyColor": "white"
-        },
-        {
-            "type": "terminal",
-            "key": "└ └󰆍 ",
-            "keyColor": "white"
-        },
-        {
-            "type": "custom",
-            "format": "\u001b[38;5;15m└────────────────────────────────────────────────────┘"
-        },
-        "break",
-        {
-            "type": "custom",
-            "format": "\u001b[38;5;15m┌────────────────────Uptime / Age / DT───────────────┐"
-        },
-        {
-            "type": "command",
-            "key": "  ›  OS Age  ",
-            "keyColor": "white",
-            "text": "birth_install=$(stat -c %W /); current=$(date +%s); time_progression=$((current - birth_install)); days_difference=$((time_progression / 86400)); echo $days_difference days"
-        },
-        {
-            "type": "uptime",
-            "key": "  ›  Uptime  ",
-            "keyColor": "white"
-        },
-        {
-            "type": "datetime",
-            "key": "  ›  DateTime  ",
-            "keyColor": "white"
-        },
-        {
-            "type": "custom",
-            "format": "\u001b[38;5;15m└────────────────────────────────────────────────────┘"
-        },
-    ]
+  "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/master/doc/json_schema.json",
+  "modules": [
+    "title",
+    "separator",
+    "os",
+    "host",
+    "kernel",
+    "uptime",
+    "packages",
+    "shell",
+    "display",
+    "de",
+    "wm",
+    "wmtheme",
+    "theme",
+    "icons",
+    "font",
+    "cursor",
+    "terminal",
+    "terminalfont",
+    "cpu",
+    "gpu",
+    "memory",
+    "swap",
+    "disk",
+    "battery",
+    "poweradapter",
+    "localip",
+    "locale",
+    "break",
+    "colors"
+  ]
 }

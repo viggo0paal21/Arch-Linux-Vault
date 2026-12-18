@@ -1,26 +1,67 @@
-# Starship prompt: two lines with frame lines, no pill
-palette = "rice"
+# Starship prompt: two lines with frame lines, Catppuccin Mocha pills (blue)
+palette = "catppuccin_mocha"
 
 format = """
-[╭─ ](fg:line)$os$directory
-[╰─ ](fg:line)"""
+[╭─](fg:overlay0)$os$directory
+[╰─ ](fg:overlay0)"""
 
-# all colors in one place
-[palettes.rice]
-line  = "15"   # frame lines (like the window borders)
-icons = "15"   # Arch logo, home icon and path
+# Catppuccin Mocha, same order as everywhere else
+[palettes.catppuccin_mocha]
+accent    = "#b4befe"   # my accent (= lavender)
+accent_dark = "#4a5084" # my accent, darker (path half of the pill)
+rosewater = "#f5e0dc"
+flamingo  = "#f2cdcd"
+pink      = "#f5c2e7"
+mauve     = "#cba6f7"
+red       = "#f38ba8"
+maroon    = "#eba0ac"
+peach     = "#fab387"
+yellow    = "#f9e2af"
+green     = "#a6e3a1"
+teal      = "#94e2d5"
+sky       = "#89dceb"
+sapphire  = "#74c7ec"
+blue      = "#89b4fa"
+lavender  = "#b4befe"
+text      = "#cdd6f4"
+subtext1  = "#bac2de"
+subtext0  = "#a6adc8"
+overlay2  = "#9399b2"
+overlay1  = "#7f849c"
+overlay0  = "#6c7086"
+surface2  = "#585b70"
+surface1  = "#45475a"
+surface0  = "#313244"
+base      = "#1e1e2e"
+mantle    = "#181825"
+crust     = "#11111b"
 
+# left pill, first half: Arch logo
 [os]
 disabled = false
-format = "[$symbol ](fg:icons)"
+format = "[\ue0b6](fg:accent)[ $symbol  ](fg:crust bg:accent)"
 
 [os.symbols]
 Arch = "\uf303"
 
+# left pill, second half: home icon and path
 [directory]
-style = "fg:icons"
+style = "fg:text bg:accent_dark"
 read_only = " \uf023"
-read_only_style = "fg:icons"
+read_only_style = "fg:text bg:accent_dark"
 home_symbol = "\uf015 ~"
 truncation_length = 3
-format = "[$path]($style)[$read_only]($read_only_style)"
+format = "[ $path]($style)[$read_only]($read_only_style)[ ]($style)[\ue0b4](fg:accent_dark)"
+
+# empty space between the left pill and the right pill
+[fill]
+symbol = " "
+
+# right pill: check mark after a working command, cross + error code after a failed one
+[status]
+disabled = false
+success_symbol = "\uf00c"
+symbol = "\uf00d $status"
+success_style = "fg:sapphire bg:surface0"
+failure_style = "fg:red bg:surface0"
+format = "[\ue0b6](fg:surface0)[ $symbol ]($style)[\ue0b4](fg:surface0)"

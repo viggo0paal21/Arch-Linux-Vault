@@ -1,162 +1,199 @@
 # Arch-Linux-Vault
 
-My Arch Linux configs. Two versions live in this repo:
+My own Hyprland rice on Arch Linux, built and understood by me line by line.
+**Catppuccin Mocha** with the **Lavender** accent: every program uses the same 26 colours,
+JetBrainsMono Nerd Font everywhere, rounded corners (15 px).
 
-| | What | Installed by |
-|---|---|---|
-| **my own rice, glass** (default) | built and understood by me, line by line (state 13.12.2026): see-through + blur, rounded, Inter | [`install.sh`](install.sh) |
-| **my own rice, flat** | the same rice, rebuilt by me (14.12.2026): solid `surface` color from the wallpaper, square, JetBrainsMono everywhere, Adwaita cursor | [`install-flat.sh`](install-flat.sh) |
-| **old AI rice** | the AI-made setup I had before, kept complete in [`legacy-ai/`](legacy-ai/) | [`legacy-ai-help-version.sh`](legacy-ai-help-version.sh) |
+| | |
+|---|---|
+| **Look** | Catppuccin Mocha, accent Lavender `#b4befe`, everything on Base `#1e1e2e`, edges in Surface0 `#313244` |
+| **Desktop** | Hyprland (Lua config), Waybar, rofi, swaync, swayosd |
+| **Terminal** | kitty + zsh + starship (pill prompt), fastfetch, btop, cava |
+| **Apps** | GTK 3 + GTK 4 / libadwaita in Mocha, Neovim (LazyVim); Discord, Steam, TIDAL, ZapZap and Zen via [`catppuccin-apps.sh`](catppuccin-apps.sh) |
+| **Font** | JetBrainsMono Nerd Font everywhere; [`fontconfig/fonts.conf`](fontconfig/fonts.conf) turns Regular and Medium into SemiBold |
+| **Gaming** | MangoHud FPS limit, G-Sync/VRR, direct scanout, tearing, low latency Vulkan layer, GameMode |
 
-## Install my own rice
+The looks I had before (glass and flat, coloured from the wallpaper by matugen) are kept
+in the branch [`old-glass-flat`](../../tree/old-glass-flat), their scripts in [`old-scripts/`](old-scripts/).
+The AI-made setup from before that is in the repo `-archived-Arch-Linux-Vault`.
+
+---
+
+## Install
 
 ```bash
 bash <(curl -fsSL https://raw.githubusercontent.com/viggo0paal21/Arch-Linux-Vault/main/install.sh)
 ```
 
-The script downloads this vault to `~/config-backup` (or updates it there) and installs from there.
-Already have the vault on the PC: `~/config-backup/install.sh`. Run it as your normal user, not with `sudo`.
+Run it as your **normal user**, not with `sudo` (it asks for the password itself). Best from a
+terminal inside Hyprland: then it reads your monitors exactly. It downloads this vault to
+`~/config-backup` (or updates it there) and installs from there. With the vault already on the PC:
+`~/config-backup/install.sh`.
 
-**Flat look:** the same line with `install-flat.sh` instead of `install.sh` (or `~/config-backup/install-flat.sh`).
-It does everything `install.sh` does and then copies the files in [`flat/`](flat/) on top: only what is different
-from glass (Hyprland gaps/rounding/blur/animations without overshoot, a soft 24 px window shadow all around, Waybar docked + square + workspace numbers,
-rofi/GTK/swaync/swayosd/hyprlock square on `surface`, hyprlock and the SDDM login screen without blur (wallpaper
-only 40 % darker, `flat/system/.../theme.conf`), matugen templates with `surface`, new templates for Steam,
-Zen, hyprtoolkit (Hyprland's own dialogs) and Discord (`flat.theme.css`: Midnight with the matugen colors, enable it
-in Vencord > Themes instead of `glass.theme.css`), kitty `color0` = `surface` (so `cmatrix` & co. paint no black boxes),
-square folder icons, JetBrainsMono Nerd Font Propo for everything incl. `fontconfig`, Adwaita cursor, fastfetch with
-the big text logo in white).
-Running the other script switches back (everything replaced goes to the backup folder first).
+What [`install.sh`](install.sh) does, in this order:
 
-**Flat background, one command:** `bash ~/skripte/flat-tint-settings.txt` sets every window background of the
-flat look at once: `MODE=opaque` (the wallpaper tint, solid), `MODE=tint` (the tint, see-through by `A`) or
-`MODE=black` (no tint, black, see-through by `A`); details in the table below (`home/skripte/`).
+1. **Programs:** `[multilib]`, `Color` and `ParallelDownloads` in `pacman.conf`, makepkg on all CPU
+   cores, then every program the configs need (`pacman --needed`, the rest from the AUR with `yay`),
+   TIDAL from Flathub.
+2. **Old leftovers:** anything of an old rice that would still start or get in the way
+   (Quickshell & co., `~/.config/matugen`, Steam/ZapZap start entries of the old glass scripts) is
+   moved into the backup folder. It asks first, nothing is deleted.
+3. **Files:** every file it replaces is copied to `~/.config-backup-before-install-<date>/` first.
+   `/home/viggo` in the configs becomes your home folder.
+4. **Fitted to your PC:** your monitors (number, resolution, refresh rate, arrangement) in
+   `hypr/hyprland.lua`, the MangoHud FPS limit for your refresh rate, your keyboard layout in
+   `hypr/settings.lua`, your name in fastfetch.
+5. **System (sudo):** SDDM login theme, MangoHud + low latency lines in `/etc/environment`, the low
+   latency Vulkan layer, zsh as login shell, sysctl, earlyoom, zram, GPU always at full speed (NVIDIA or
+   AMD). A replaced system file is kept next to it as `<file>.bak-rice`.
+6. **Apps:** bluetooth, Nautilus as file manager, GTK theme + dark mode + cursor + font, Vencord for
+   Discord. At the end it **asks** if Discord, Steam, TIDAL, ZapZap and Zen should get Catppuccin too.
 
-**Both looks, one command:** every run of `install.sh` / `install-flat.sh` also saves its look for my switcher
-[`rice`](home/.local/bin/rice). Run both scripts once (the second one with `--no-packages`), then:
+Options: `--yes` (no questions; the app themes are then left out), `--no-packages` (only copy files).
+Never touched: fstab, boot/kernel settings, hostname, users, network/DNS/VPN/firewall.
 
-```bash
-rice glass --dry   # only shows what would change
-rice glass         # switch to glass
-rice flat          # switch to flat
-rice               # which look is on
-rice save          # save the look that is on (your changes), without switching
-```
+---
 
-Each look is one archive in `~/.local/share/rice-switch/<look>.tar.gz`: only the files that differ between the
-looks (list at the top of `rice`), the font and cursor settings (gsettings) and the SDDM `theme.conf`. Before every
-switch the look you leave is saved again (your changes stay in it) and copied into `backups/` (the last 10 stay).
-Files not in the list are never touched. A broken archive stops it before anything changes. After the switch
-matugen colors everything with the new look's templates (wallpaper from `awww query`), Discord's theme and window
-transparency are set in Vencord, the cursor and font cache reload; sudo is only asked when the SDDM `theme.conf`
-differs. Restart Zen, Steam, TIDAL, Nautilus, ZapZap and Waypaper yourself, Discord: Ctrl+R.
-Changes in a file of the list (e.g. a keybind in `hyprland.lua`) belong to that look only.
+## Colours
 
-**Glass darker or lighter, one command:** `bash ~/skripte/alles-auf-0.75.txt` (the default: dark, readable on every
-wallpaper) or `bash ~/skripte/alles-auf-0.6.txt` (more wallpaper shows through, nice on dark or calm wallpapers).
-Pick by wallpaper and taste; details in the table below (`home/skripte/`).
+The official [Catppuccin Mocha](https://catppuccin.com/palette) palette. Every program has its **own
+theme file with all 26 colours in the official order**, and its main file only picks names from it.
+The accent is set once per program (`accent = lavender`), so changing it means one line each:
 
-What it does:
-
-1. **Programs:** first `/etc/pacman.conf`: `[multilib]` switched on (Steam, `lib32-mangohud` and `lib32-gamemode` are only there), `Color`, `ParallelDownloads = 5` (a value you set yourself stays; old file: `/etc/pacman.conf.bak-rice`), and AUR builds use every CPU core (`MAKEFLAGS="-j$(nproc)"` in `/etc/makepkg.conf.d/rice.conf`, if not set already). Then `pacman -Syu`, then everything my configs need with `pacman -S --needed`; anything pacman doesn't know comes from the AUR with yay (yay gets installed if missing). TIDAL (`com.mastermindzh.tidal-hifi`) comes from Flathub.
-2. **Old rice out of the way:** if the old AI rice is still on the PC (Quickshell shell `oled-bw` and its other designs, `~/.local/state/quickshell`, its helper scripts `qs`, `qs-*`, `quickshell`, `dock`, `fastfetch-*`, `kitty-shell/`, HyprPanel, nwg-dock, the D-Bus file that blocks notification daemons (swaync would get nothing), the Quickshell font file that turned every "sans-serif" into Noto Sans and the old `fontconfig/fonts.conf`, autostart entries or user services that start the old shell, a `waybar/config` that Waybar would read instead of `config.jsonc`, a `hypr/hyprland.conf` next to `hyprland.lua`), the script lists it and asks; then it moves all of it to `~/.config-backup-before-install-<date>/old-rice`. Nothing is deleted. Answer `n` and it stays.
-3. **Files + backup:** every file that is about to be replaced and differs is copied to `~/.config-backup-before-install-<date>` first. Then: every folder → `~/.config/<folder>`, `starship.toml`, `mimeapps.list` and `dxvk.conf` → `~/.config/`, `home/` → `~` (this includes my `~/.zshrc`: yours goes into the backup). If `~/.config/nvim` holds another Neovim config (no `lazyvim.json`, so not LazyVim), it is moved into the backup as a whole first (`old-nvim/`, together with `~/.local/share/nvim`, `~/.local/state/nvim` and `~/.cache/nvim`), so its files don't mix with mine. My configs have my home folder written in them (`/home/viggo/...` in `hypr/hyprlock.conf`, `fastfetch/config.jsonc`, `gtk-3.0/bookmarks`, `qt6ct/qt6ct.conf`, the `@import` lines of `waybar/style.css`, `rofi/Modern-Theme.rasi` and `swayosd/style.css`, and base64-coded inside `fastfetch/archlinux-logo-white.raw`). While copying, the script changes that to your home folder, so it works with any user name. Older files that were already in those folders (e.g. old fastfetch variants, `.bak` files) get their `/home/viggo` paths changed too (backed up first).
-4. **Fitted to your PC:** found **before** copying and written **while** copying, so Hyprland (if it runs) never loads my monitor or keyboard for a moment, and a second run finds everything right and backs nothing up again:
-   - **Monitors:** how many, which outputs, resolution, refresh rate and arrangement. Hyprland running (also when the script is started outside of it, from a TTY or ssh: it finds Hyprland's socket in `$XDG_RUNTIME_DIR/hypr/`): `hyprctl monitors` gives every monitor, and one line per monitor goes into the `MONITOR` section of `hypr/hyprland.lua` with the biggest resolution it can do, the highest refresh rate at that resolution (e.g. `DP-2`, `2560x1440@239.97`), and the position and scale it has right now, so an existing left/right arrangement stays (it prints the order left to right; wrong: swap the `position` values). No Hyprland: the lines an earlier run wrote, else the connected outputs from the kernel (`/sys/class/drm`) with `mode = "highres"` (no refresh rate there; Hyprland takes the biggest resolution with its highest rate); then the script says to run `~/config-backup/install.sh --yes --no-packages` once more after the first login into Hyprland. Lines that already fit (same outputs, resolution, refresh rate ±1 Hz) stay as they are, so on my PC my line stays.
-   - **FPS limit:** my MangoHud limit 162 belongs to 170 Hz (refresh rate − refresh rate² / 3600, so G-Sync stays active). For the highest refresh rate found, the same formula goes into every MangoHud file that has 162 (`MangoHud.conf`, `cs2.conf`): 144 Hz → 138, 165 Hz → 157, 240 Hz → 224. Files with their own limit (60 for emulators) stay.
-   - **Keyboard layout:** from the system (`localectl` X11 layout, else `/etc/X11/xorg.conf.d/00-keyboard.conf`, else `/etc/vconsole.conf`: `XKBLAYOUT` or the console keymap, `de-latin1` → `de`, `uk` → `gb`), the same setting the login screen uses; else from the running Hyprland. Written as `kb_layout` (+ `kb_variant` / `kb_options` if set; `terminate:ctrl_alt_bksp` is left out, it only kills an X server) into `input` in `hypr/hyprland.lua`. Nothing found: `de` stays (with a warning).
-   - **Name:** the small fastfetch (`ff`) shows your name (the full name of your account, else your login name) instead of "Viggo".
-   - **Lock screen picture:** `~/.config/hypr/avatar.png` becomes your account picture (`/var/lib/AccountsService/icons/<you>`, `~/.face.icon` or `~/.face`), else the white Arch logo. On my PC my picture stays.
-   - **Waypaper → matugen:** `~/.config/waypaper/config.ini` gets `backend = awww` and the `post_command` from the notes (or is created with wallpapers from `~/Wallpapers`), so every new wallpaper colors the rice.
-   - **Lock screen picture:** `/var/lib/sddm-wallpaper` is created for your user (`sudo`), with `sddm/rice/background.jpg` in it until you pick a wallpaper.
-   - **First accent color:** matugen runs once with the wallpaper on the screen (`awww query`, or awww's cache when awww isn't running; Waypaper's `config.ini` only as the last resort, it also keeps old entries like the one for "All" monitors), so the rice is colored right away (and the lock screen gets that picture).
-5. **System** (with `sudo`; every system file that is replaced and differs is kept once as `<file>.bak-rice` next to it, a name no program reads; everything comes from [`system/`](system/), which holds the files with the same path as on my PC):
-   - **Login screen:** my SDDM theme `rice` → `/usr/share/sddm/themes/rice`, looks like hyprlock (one `Main.qml` for both looks, `theme.conf` decides: glass = blur 0.6, rounded, round picture, thin edges, JetBrainsMono Nerd Font Propo; flat = no blur, square, no edges, JetBrainsMono; if the wallpaper can't be read it shows `background.jpg` of the theme) (on someone else's PC with `avatar=` empty, so SDDM shows that user's own account picture instead of mine). `/etc/sddm.conf`: `Current=rice` (and the virtual keyboard other themes switch on is switched off); no `/etc/sddm.conf` yet: mine. `/etc/sddm.conf.d/session-log.conf`. `sddm.service` enabled (if another display manager is enabled, only a warning).
-   - **`/etc/environment`:** the MangoHud lines (`MANGOHUD=1`, `MANGOHUD_DLSYM=1`, `LD_PRELOAD=/usr/$LIB/mangohud/libMangoHud_opengl.so` (only when MangoHud is installed), `MANGOHUD_CONFIG=read_cfg,no_display,legacy_layout=1`) and the low latency lines (see notes); NVIDIA only: `__GL_SYNC_TO_VBLANK=1`, `__GL_MaxFramesAllowed=1`, `PROTON_ENABLE_NVAPI=1`. A variable that is already there stays as it is (a different value: warning). Backup `/etc/environment.bak-lowlatency`. With `LD_PRELOAD` in there, systemd would print `/usr//mangohud` errors for user services: `environment.d/zz-mangohud.conf` empties it for them.
-   - **Low latency Vulkan layer:** [low_latency_layer-noapi](https://github.com/DatCaptainHorse/low_latency_layer-noapi) is cloned to `~/src/low_latency_layer-noapi`, built and installed to `/usr/local` (skipped with `--no-packages`).
-   - **Shell:** zsh becomes the login shell (`chsh`), `~/.local/state/zsh` for the history.
-   - **Tweaks:** `/etc/sysctl.d/99-gaming.conf` (split lock mitigation and NMI watchdog off), `/etc/modules-load.d/i2c-dev.conf`, `/etc/default/earlyoom` + `earlyoom.service` (closes the biggest browser tab before the RAM runs out, never Hyprland, Xwayland, CS2, PipeWire, Discord or Steam), `/etc/systemd/zram-generator.conf` (compressed swap in RAM, zstd); Intel CPU only: `/etc/tmpfiles.d/intel-rapl.conf` (MangoHud may read the CPU watts).
-   - **GPU always at full speed** (like "Prefer maximum performance" on Windows): NVIDIA: `/usr/local/bin/nvidia-maxperf.sh` with the card's own maximum clocks (`nvidia-smi --query-gpu=clocks.max.graphics,clocks.max.memory`; mine: 2100 / 7001 MHz) + `nvidia-clocks.service` + `nvidia-persistenced`; AMD: `/usr/local/bin/amdgpu-maxperf.sh` (`power_dpm_force_performance_level = high`) + `amdgpu-clocks.service`. Both also after suspend.
-6. **Apps and extras:** bluetooth at boot, your user into the group `gamemode` (so GameMode may change CPU settings), Nautilus as file manager, gsettings: GTK theme `adw-gtk3-dark`, dark mode, cursor `breeze_cursors` 24, icon theme `rice`, font `JetBrainsMono Nerd Font Propo` 11 (monospace `JetBrainsMono Nerd Font` 11), blueman tray icon off (Waybar has its own bluetooth module), folders `~/Pictures/Screenshots` and `~/Wallpapers`, font cache; if Millennium is installed: Steam theme [transparent-steam](https://github.com/undyingwraith/transparent-steam) and plugin [Steam Linux Transparency](https://github.com/NJMRgit/STLT) downloaded; then the glass that had to be switched on by hand before: **Zen** (in every profile Zen really uses, from `installs.ini`: the mod "Transparent Zen" from [`zen-profile/`](zen-profile/) into `chrome/zen-themes/`, added to `zen-themes.json` (your other mods stay), my prefs into `user.js` between two `Arch-Linux-Vault` marker lines (your other prefs stay), including the web fonts: pages may not choose their own fonts, so YouTube & co. show `JetBrainsMono Nerd Font Propo` too (icon fonts like Material Icons still work; the lines end with `// rice-font`); no profile yet: start Zen once and run `install.sh` again; Zen open: close it first), **Discord** (Vencord settings `transparent` + theme `glass.theme.css`, then Vencord itself with the official installer CLI: `VencordInstallerCli-linux -install -branch stable`), **Steam** (Millennium `config.json`: theme `transparent-steam` + plugin `steam-linux-transparency` active; Steam open: close it first; Steam's start menu entry and `steam://` links start `steam-glass`, see below), **TIDAL** (`config.json`: theme `user:glass.css`, window transparency). Your other settings in these files stay.
-
-**Not copied** (it would break another PC or is personal): `/etc/fstab`, boot and kernel settings (`/etc/kernel/cmdline`, mkinitcpio), hostname, users, keyboard layout and language (`/etc/vconsole.conf`, `/etc/locale.*`, X11 keyboard), mirrorlist, network/DNS/VPN/firewall, printers, Timeshift, my wallpapers (2.5 GB). Running `install.sh` again changes nothing that is already right (tested three times in a row: no new backups, no line twice).
-
-Options: `--yes` (no questions; the old rice is moved without asking), `--no-packages` (only copy and fit the files). Then log out and back in (better: reboot).
-
-## What's in my own rice
-
-| Folder / file | → on the PC | What |
+| Program | Theme file | Accent set in |
 |---|---|---|
-| `hypr/` | `~/.config/hypr/` | Hyprland (Lua): `hyprland.lua` (dwindle: `preserve_split`, new windows always right/bottom; sharp tinted glass: blur `size` 2 with `passes` 4 (a light blur: the wallpaper stays recognizable behind the glass) and neutral `contrast`/`brightness` 1.0, `vibrancy`/`noise` 0 (Hyprland's defaults would grey and dim the glass); snapping of floating windows off; 2 px border, active = accent color from `colors.lua` (made by matugen, see below; if the file is missing: grey `#b0b0b0`), inactive windows have a darker accent border (`border_dim` from `colors.lua`: matugen's own `secondary_container` color, a darker shade of the accent, `{{colors.secondary_container.default.hex_stripped}}` in the template; the 2 px stay, so nothing moves when the focus changes); a single tiled window (or a maximized one) always has that darker border too, also while it has the focus; the border fades between the two colors when the focus changes; everything about the borders is in `borders.lua`, loaded with `require("borders").setup(...)` after the animations; 15 px corners; window shadows are prepared but switched off (`decoration.shadow`: `enabled = false`; set it to `true` for a soft shadow: `range` 12, 4 px lower (`offset`), black at 70 % (`color`), inactive windows 40 % (`color_inactive`); Hyprland cuts the shadow out under the window, so the glass doesn't get darker); gaps 10 between windows, 20 to the screen edges (5 at the top under the bar), floating windows snap with 15 px; Super + L lock, Super + F fullscreen, Super + Shift + F maximize, Super + Shift + S / Print screenshot to `~/Pictures/Screenshots` + clipboard, Super + Shift + V clipboard history (cliphist + rofi), volume keys through swayosd; `quirks.skip_non_kms_dmabuf_formats = true`, see notes), `borders.lua` (window borders: a single tiled window or a maximized one gets the darker inactive color `border_dim` through a rule, also while it has the focus (the size stays 2 px, because Hyprland keeps room for the border inside the window's tile: with `border_size = 0` a lone window was 2 px bigger on every side and jumped by 2 px when a second window opened), the border fade (curve `smartBorderFade`, soft start and end, `speed = 3 / tempo` ≈ 0.2 s) and the fix for a short flash: when a second tiled window opens next to a window that was alone, Hyprland takes the rule color away from the old window and in the same moment fades its border from the bright active color, so it flashes for a moment; on `window.open_early` (before Hyprland moves the focus; `window.open` comes only when the new window is already focused) the script checks for exactly that case and turns the border animation off for 200 ms, so the old border gets the darker color at once (it had it before anyway); every other focus change keeps fading; `DEBUG = true` at the top writes what happens to `/tmp/borders.log`), `system.lua`, `performance.lua` (MangoHud, latency, Super + Home scanout check; GameMode is switched on automatically when a game window opens: class `steam_app_<id>`, `cs2` or content type `game`), `hyprtoolkit.conf` (screen share picker), `hyprlock.conf` (lock screen in the layout of my old SDDM theme "rice": the current desktop wallpaper, blurred (`/var/lib/sddm-wallpaper/current`, the same copy the login screen uses, see notes), clock, date, `avatar.png`, name, password field with 15 px corners and only 0.2 black fill (the blurred wallpaper shows through like frosted glass); no outline and no avatar ring (both `rgba(0, 0, 0, 0.0)`), the outline only flashes white while the password is checked; font Inter, the clock in Inter Light), avatars |
-| `sddm/rice/background.jpg` | `~/.config/sddm/rice/` | old background picture of hyprlock; not used anymore, hyprlock now shows the current wallpaper |
-| `waybar/` | `~/.config/waybar/` | bar: `config.jsonc`, `style.css` (text and icons in `@accent`, which `colors.css` defines (first line `@import`, full path because Waybar doesn't find relative paths); matugen restarts Waybar instead of only reloading it, because its right-click menus are GTK menus that read `gtk-3.0/colors.css` only at start; font `JetBrainsMono Nerd Font Propo` for the letters and the icons: the Propo variant gives icons like the Arch logo their full width so they are not cut off; transparent bar, 40 px high, one 0.75 black pill per side (`.modules-left`, `.modules-center`, `.modules-right`; the modules themselves have no box) with 17 px corners (window rounding 15 + 2 px border: Hyprland draws the border outside the window, the pill has its edge inside, so both look the same) and a 2 px edge in the same darker accent as inactive windows (`box-shadow: inset 0 0 0 2px @border_dim`, `@border_dim` = matugen's `secondary_container` from `colors.css`: drawn inside the pill, so the bar stays exactly as thick), 7 px from the top (`margin-top` 7: with the 4 px margin of each pill that is 11 px above the pills and 11 px below them to the windows: pill 4 + Hyprland `gaps_out` top 5 + 2 px border); `margin-left`/`margin-right` 13 + 7 px margin of the left and right pill = 20 px: the outer pills' edge lies exactly on the windows' border (`gaps_out` 20); logo click = rofi, grey inactive workspaces without the GTK theme's hover box, bluetooth with connection count → adw-bluetooth, Wi-Fi click → nm-wifi-gui, volume slider slides out on hover (`group/volume` drawer), power button on the right with a menu (`custom/power`, `power_menu.xml`: Power off / Restart → `systemctl poweroff` / `reboot`)) |
-| `rofi/` | `~/.config/rofi/` | launcher: `config.rasi` (only app names, font JetBrainsMono Nerd Font Propo 12, icons included) + my theme `Modern-Theme.rasi` (420 px wide (fixed pixels, not % of the screen), 14 rows (`lines`) with 3.5 px between them, thin scrollbar on the right, thin rows: 5 px / 12 px inner padding and 28 px icons, so 14 rows fit in the height that 10 big ones had; the 12 px on the sides keep the icons clear of the rounded selection, text vertically centered, selection rounded 10; colors from `colors.rasi`, imported at the **end** of the file because in rofi the later definition wins; matches bold, no underline, separator colors `transparent`, background 75 % black; the window has a 2 px border in the same darker accent as inactive windows (`border-color: var(border-dim)`; `border-dim` = matugen's `secondary_container`, set in `colors.rasi` like the accent) and 17 px corners (15 + 2 px border); `config-beispiel.rasi` = the dumped default as reference) |
-| `swaync/` | `~/.config/swaync/` | `config.json`: notification center top right under Waybar (10 px from top and right like the bar), only as tall as its content (`fit-to-screen: false`, `control-center-height: -1`), 500 px wide. `style.css`: copy of the swaync default theme (first line `@import url("colors.css")`, the theme's own `--text-color` line is commented out so the one from `colors.css` wins) with black 0.75 instead of grey (`--noti-bg`, `--cc-bg`), hover 5 % white, no visible border of the theme (`--noti-border-color: transparent`), corners 15 px (`--border-radius`, also on the selected row); the text box inside a notification has 4 px / 8 px padding, so a notification without icon keeps its text away from the round corners; a block at the end gives notifications and the control center a 2 px border in the darker accent (`var(--border-dim)` = matugen's `secondary_container` from `colors.css`) with 2 px more rounding outside (`calc(var(--border-radius) + 2px)`), so the inside keeps the 15 px like the windows; font comes from the GTK font (gsettings). Reload: `swaync-client -R` (config) / `-rs` (style), if nothing changes restart it: `pkill swaync; setsid -f swaync` |
-| `swayosd/` | `~/.config/swayosd/` | volume pop-up: `config.toml` (max 100 %, percentage shown, 1 s), `style.css` (text, icon and bar in `@accent` from `colors.css`, imported with a `file://` URL; black 0.75, a 2 px edge in the darker accent drawn inside the window (`box-shadow: inset 0 0 0 2px @border_dim`, `@border_dim` = matugen's `secondary_container` from `colors.css`), 17 px corners, font JetBrainsMono Nerd Font Propo, bar like the Waybar volume slider, icon drawn at 60 %). Restart: `pkill swayosd-server; setsid -f swayosd-server` |
-| `btop/` | `~/.config/btop/` | system monitor: `btop.conf` with `color_theme = "matugen"` = `themes/matugen.theme`, which matugen writes from `matugen/templates/btop.theme`: text and titles in the accent, graphs from dark accent to accent, box lines in the scheme's muted grey, no background of its own (`main_bg` empty), so the kitty glass shows through; matugen's `post_hook` sends `SIGUSR2`, so an open btop takes the new colors at once |
-| `kitty/` | `~/.config/kitty/` | terminal: `include colors.conf` at the end (every white and grey becomes a shade of the accent: text, cursor, links and `color7` = exactly the accent (`primary`, the same color as Waybar), `color15` = its lighter twin (`primary_fixed`), so everything that asks for color 7 like `tty-clock -C 7` and cava with its default color follow it; `color8` (grey, e.g. the zsh suggestions) = darker accent, `color0` stays pure black `#000000` (so programs like cmatrix don't get a brown or tinted background), selection = dark accent; red, green, blue etc. stay, so errors stay red), 0.75 opacity, font JetBrainsMono Nerd Font (the normal terminal variant), 15 pt padding inside the window (about 20 px, like the gaps), beam cursor with trail (`cursor_trail 1`), `sync_to_monitor no`, closes windows without asking (`confirm_os_window_close 0`) |
-| `fastfetch/` | `~/.config/fastfetch/` | `config.jsonc` (big: boxes Hardware / Software / Uptime with Nerd Font icons and tree lines, frames in terminal color 15 (`38;5;15`, follows the accent like the keys, which use `white` / `bright_white` = colors 7 / 15), logo = fastfetch's built-in Arch logo in white (`"type": "builtin"`, keys and titles `white`); still in the file, commented out: the Arch logo `archlinux-logo-white.png` (360 × 360 px) as a real picture in kitty; matugen paints it in the accent color (`logo-color.sh` copies `archlinux-logo-source.png`, the untouched white original, with `magick … -colorize 100` over `archlinux-logo-white.png`; the name stays because the `.raw` file points to it; in this vault both are white), 40 × 18 cells, 4 lines down so it sits in the middle; the old text logo `logo-gross.txt` is still in the file, commented out; paths are written as `/home/viggo/...`, `install.sh` changes them to your home folder), `ff.jsonc` (small), `archlinux-logo-white.raw` (what fastfetch prints for the logo: a kitty graphics command that loads the PNG from `/home/viggo/.config/fastfetch/` (base64-coded, `install.sh` codes your home folder in instead) plus kitty Unicode placeholders, so the picture moves with the text when the window is resized; built for 40 × 18 cells and left padding 1, make it again for other sizes), logo pictures (`archlinux-logo-white.png`, `tod.png` = rune, `schwarzertod.png`, `edelweiss.png` / `edelweiss-klein.png` = cleaned + 25 lines high), text logos (`anime.txt` = original, `logo-16.txt` / `logo-gross.txt` = scaled to 16 / 19 lines) |
-| `nvim/` | `~/.config/nvim/` | Neovim with LazyVim (the LazyVim starter): `init.lua` loads `lua/config/lazy.lua`, which downloads lazy.nvim, LazyVim and all plugins on the first start of `nvim` (needs internet); `lua/config/` = options, keymaps, autocmds (still LazyVim's defaults); `lua/plugins/colorscheme.lua` = Tokyo Night with a transparent background, sidebars and floats, so kitty's glass shows through; `lua/plugins/example.lua` = LazyVim's example, switched off; `lazy-lock.json` = the exact plugin versions; `lazyvim.json` = LazyVim extras (none yet). The plugins themselves are in `~/.local/share/nvim`, not in the vault. `install.sh` installs what LazyVim needs: `neovim`, `git`, `curl`, `unzip`, `gcc` + `tree-sitter-cli` (language parsers), `fzf` + `ripgrep` + `fd` (find files: Space Space, search text: Space /), `lazygit` (Space g g) |
-| `starship.toml` | `~/.config/` | prompt over two lines: a thin frame `╭─` / `╰─`, then Arch logo, home icon and path, no pill; frame and icons use terminal color `15`, which kitty gets from matugen (so they follow the accent); you type on the second line. Both colors (`line`, `icons`) sit in one `[palettes.rice]` block at the top |
-| `gtk-3.0/` | `~/.config/gtk-3.0/` | `gtk.css` (first line `@import url("colors.css")`: matugen sets the theme's text color names like `window_fg_color`; glass look for GTK 3, dialogs and Waybar, transparent sidebars, no CSD shadow, menus + tooltips 17 px round with a 2 px edge in the darker accent (`@border_dim` = matugen's `secondary_container`, set in `colors.css`, drawn inside with `box-shadow: inset`, so they keep their size); title bars paint their own 0.75 because GTK 3 doesn't draw the window background behind them; the block for split title bars is commented out), `settings.ini` (theme `adw-gtk3-dark`, font JetBrainsMono Nerd Font Propo 11; X11 apps like Zen read the font from here), `bookmarks` |
-| `gtk-4.0/` | `~/.config/gtk-4.0/` | `gtk.css` (first line `@import url("colors.css")`: matugen sets libadwaita's text variables like `--window-fg-color`; GTK apps only read this at start, so restart them (`nautilus -q`; matugen does that by itself after a new wallpaper when no Nautilus window is open); libadwaita variables: glass, white accent; views and toolbarviews inside a window transparent so only one 0.75 layer; menus + tooltips 17 px round with a 2 px edge in the darker accent (`--border-dim` = matugen's `secondary_container`, set in `colors.css`, `box-shadow: inset`)), `settings.ini`: dark mode and text on the pixel grid (`gtk-font-rendering=manual`, `gtk-hint-font-metrics=true`, hinting slight, grayscale, no subpixel "Smooth text"). Without it GTK 4 draws text unhinted with a line height of 19.8 px (JetBrains at 15 px): the 2nd and later lines of a text sit between pixel rows and the tops of capitals look cut (seen in swaync, whose bodies have several lines); with it the line height is rounded to 20 px. `install.sh` sets the same in gsettings (`font-hinting`, `font-antialiasing`, `font-rendering`), which GTK 4 reads on Wayland |
-| `matugen/` | `~/.config/matugen/` | accent color from the wallpaper: `config.toml` (`fallback_color = "#ffffff"`: a grey wallpaper has no color to pick, and matugen would fall back to Google blue, so it takes white and the rice stays black and white; one entry per app: template → output file, `post_hook` = reload command; the darker accent of the inactive borders and of the edges of rofi, Waybar, GTK menus, swaync and swayosd is matugen's own `secondary_container`, one line in each template, no math and no helper script) + `templates/` (the files with `{{colors.primary.default.hex}}` gaps). The output files (`waybar/colors.css`, `gtk-3.0/colors.css`, `gtk-4.0/colors.css`, `rofi/colors.rasi`, `hypr/colors.lua`, `swaync/colors.css`, `swayosd/colors.css`, `kitty/colors.conf`, `btop/themes/matugen.theme`, `make-accent.py`, `fastfetch/logo-color.sh`, TIDAL's `glass.css`) are in this vault in **white** (made with `scheme-monochrome`), so a fresh install looks like before until matugen runs once; see notes |
-| `xsettingsd/` | `~/.config/xsettingsd/` | GTK theme + icon theme for X11 apps (Zen, file dialog) |
-| `xdg-desktop-portal/` | `~/.config/xdg-desktop-portal/` | `hyprland-portals.conf`: file dialogs come from the GTK portal (own program, so `gtk-3.0/gtk.css` glass works); without it Zen draws its own opaque dialog |
-| `qt6ct/` | `~/.config/qt6ct/` | Qt look (`QT_QPA_PLATFORMTHEME=qt6ct` in `hypr/system.lua`): style Fusion with my black palette `colors/oled-black.conf`, font Inter 12, monospace JetBrainsMono Nerd Font Propo 12 |
-| `MangoHud/` | `~/.config/MangoHud/` | `MangoHud.conf`: FPS limit 162 (`late`), overlay hidden (`no_display`, Shift+F12) with 0.8 background and 15 px corners, vsync settings; per game: `cs2.conf`, `lichii.conf`, `UnleashedRecomp.conf` |
-| `Vencord/themes/` | `~/.config/Vencord/themes/` | Discord glass themes: `glass.theme.css` (panels 75 % black with 10 px gaps, no visible borders: all border colors `transparent`) and `glass-flat.theme.css` (one 60 % surface, no borders); `glass.theme.css` uses JetBrainsMono Nerd Font Propo for the interface, `glass-flat.theme.css` JetBrainsMono Nerd Font Propo (code blocks stay JetBrains Mono in both). Enable only one. Vencord itself comes from the official [Vencord Installer](https://github.com/Vencord/Installer) (`VencordInstallerCli-linux` from its latest release, `-install -branch stable`; the old `install.sh` one-liner is gone, the AUR package lags behind Discord's new self-updating install); `install.sh` runs it and sets window transparency + the active theme in Vencord's `settings.json` (the file itself is not in the vault) |
-| `millennium/` | `~/.config/millennium/` | Steam glass: `quick.css` (Millennium Quick CSS, puts 0.75 black over the theme transparent-steam). Needs the plugin Steam Linux Transparency, otherwise Steam's window has no alpha and stays black, and since the Steam update of 16.12.2026 also `steam-glass` (below). The lines marked `rice-steam-glass` are for the new Steam UI: the library area paints its own dark gradient, it gets see-through (its class `.CejrUD0B-k8-._4jbG0oe2QO4-` is a random name of this Steam build and may change with a Steam update; then the area gets dark again); the game Properties window gets one layer of 0.75 black, exactly like kitty (Steam's stable names `MillenniumWindow_GameProperties`, `PageListColumn`, `DialogContent`; the plugin's two grey 0.2 layers there are only drawn behind the letters, so they don't show). Measured with Steam's DevTools (`~/.local/share/Steam/.cef-enable-remote-debugging`, then port 8080). Not possible with CSS: see-through context menus (the plugin writes 0.38 black straight onto the menu elements, five layers ≈ 0.9 black, so they keep Steam's grey) and the Store (the embedded store view itself is solid, it stays black even without any page background). `install.sh` switches theme + plugin on in Millennium's `config.json` (the file itself is not in the vault) |
-| `home/.var/app/com.mastermindzh.tidal-hifi/config/tidal-hifi/themes/glass.css` | same path in `~` | TIDAL glass theme, **written by matugen** from `matugen/templates/tidal.css` (change the template, not this file; in the vault it is the white version): `body` 0.75 black, TIDAL's black layers (sidebar, main, header, section headers, Now Playing) transparent; in Now Playing the page underneath and the blurred cover are hidden, so the wallpaper shows. Everything TIDAL draws white uses the accent color: its color variables (`--wave-color-*contrast*`, the dark mode `--market-core-*` text/fill colors) are set to `--rice-accent`, its greys are the same color darker (`color-mix`); TIDAL colors the page header and the player bar from the cover art and sets that white on single elements, so `--profile-foreground`, the white text/fill colors, `--market-core-text-10-color` and the filled (primary) button colors are set on every element (`*`), plus the song title in the player bar (`data-test="footer-track-title"`). TIDAL reads the theme only when it starts (quit it from the tray and open it again). The teal "HIGH" and quality badges stay TIDAL's. Select it in TIDAL: Ctrl+= > Theming > Current theme: glass, plus General > System > Window transparency (tidal-hifi's `config.json` is not in the vault, it has account data) |
-| `systemd/` | `~/.config/systemd/` | arch-update timer: weekly |
-| `vibrantLinux/` | `~/.config/vibrantLinux/` | per-app saturation |
-| `mimeapps.list` | `~/.config/` | Zen as default browser, imv for JPEG/PNG/SVG |
-| `dxvk.conf` | `~/.config/` | DX9/10/11 games through Proton (DXVK): `maxFrameLatency = 1` (only 1 frame queued, like NVIDIA "Ultra Low Latency"); found through `DXVK_CONFIG_FILE` in `/etc/environment` |
-| `environment.d/zz-mangohud.conf` | `~/.config/environment.d/` | `LD_PRELOAD=` (empty) for systemd user services: systemd expands `$LIB` from `/etc/environment` to nothing, which gave `/usr//mangohud` errors; services don't need MangoHud |
-| `home/.zshrc` | `~/` | my zsh: shared history in `~/.local/state/zsh/history`, `AUTO_CD`, `CORRECT`, menu completion (case doesn't matter), Home/End/Del/Ctrl+arrows, `rm --preserve-root=all`, the prompt follows the look (`~/.local/share/rice-switch/current`, written by `rice`): glass = starship (`starship.toml`), flat = own prompt `viggo@archlinux` in the kitty colors 7/8; no `rice` set up = starship, zsh-autosuggestions + zsh-syntax-highlighting (unknown commands red, not bold), `ls`/`ll`/`tree` with eza (icons, folders first, no colors), only valid commands go into the history, `ff` = small fastfetch, shown in every new terminal (the last line of the file); in the flat look it is also drawn when the terminal opens and again when the window changes size (logo left, above or gone, whatever fits; only until you type the first command), `fetch` = rotating logo |
-| `system/` | the same path under `/` | system files, exactly as on my PC: `etc/sddm.conf` + `etc/sddm.conf.d/session-log.conf`, `usr/share/sddm/themes/rice/` (SDDM theme like hyprlock over the wallpaper from `/var/lib/sddm-wallpaper/current`; `theme.conf` keys `blur`, `dim`, `radius`, `roundPicture`, `edges`, `font`, `avatar`: glass = 0.6 / 0.4 / 15 / true / true / JetBrainsMono Nerd Font Propo, the flat values are in `flat/system/`), `etc/sysctl.d/99-gaming.conf`, `etc/modules-load.d/i2c-dev.conf`, `etc/default/earlyoom`, `etc/systemd/zram-generator.conf`, `etc/tmpfiles.d/intel-rapl.conf`, `etc/systemd/system/nvidia-clocks.service` / `amdgpu-clocks.service` + `usr/local/bin/amdgpu-maxperf.sh` (step 5 says what goes where) |
-| `zen-profile/` | your Zen profile (`~/.config/zen/<profile>/`) | Zen glass: the mod "Transparent Zen" (sameerasw) in `chrome/zen-themes/`, `zen-themes.json` (mod list), `chrome/zen-themes.css`, `user.js` (transparency on, 0.75 black, 3 px blur, no grey veil on unfocused windows) |
-| `home/.local/bin/check-direct-scanout` | `~/.local/bin/` | Super + Home (bind in `performance.lua`) |
-| `home/.local/bin/sddm-wallpaper` | `~/.local/bin/` | copies the wallpaper Waypaper just set to `/var/lib/sddm-wallpaper/current` with rights 644 (`install -m 644`: SDDM runs as its own user, a wallpaper only you may read would stay black there), so the SDDM login screen always shows the same picture as the desktop (called by Waypaper, see notes) |
-| `home/.local/bin/rice` | `~/.local/bin/` | `rice glass` / `rice flat` = switch between the two looks in one go, `rice` = which look is on, `--dry` = only show what would change, `rice save` = save the look that is on; see "Both looks, one command" above |
-| `home/.local/bin/steam-glass` | `~/.local/bin/` | Steam's see-through main window. Since the Steam update of 16.12.2026 Steam creates its main window before the plugin Steam Linux Transparency is loaded, so the window got no transparency flags (black behind the glass). `steam-glass` writes the flags (Composited + TransparentParentWindow = 4194560) into the one line of Steam's UI that gives every window its flags (``createflags=`` in `~/.local/share/Steam/steamui/chunk~*.js`), then starts Steam. Steam checks only the size of its files at start, so the file keeps its size (the license comment at the top gets shorter by as many bytes); the original goes into `~/.local/share/steam-glass-backup/<date>/`. A Steam update brings the original back: during the first 3 minutes after a start `steam-glass` looks (one `grep`, cheap), patches again and restarts Steam once (notification). If Steam already runs (a `steam://` link), the arguments go straight to it; only one `steam-glass` watches at a time. `steam-glass --check` shows the state and changes nothing. `install.sh` points Steam's start menu entry (`~/.local/share/applications/steam.desktop`, made from `/usr/share/applications/steam.desktop`) to it; in both looks |
-| `home/.local/bin/zapzap-glass` + `home/.local/share/zapzap-glass/glass.css` | `~/.local/bin/`, `~/.local/share/zapzap-glass/` | ZapZap (WhatsApp) as glass. ZapZap gives the WhatsApp page a solid background of its own, so CSS alone can't make it see-through: `zapzap-glass` starts ZapZap and patches it in memory (page background and window see-through, menu bar and account bar 0.75 black, then it adds `glass.css`): one 0.75 black layer, the big WhatsApp surfaces see-through, no pattern behind the messages, messages and input field like GTK buttons (10 % white, your own messages 18 %), menus and popups stay solid. ZapZap's own files are never changed, so updates don't undo it; after an update `zapzap-glass --check` says whether the patch still fits (if not, ZapZap starts normally and you get a notification). In the flat look (`rice flat`) ZapZap starts completely normal. `install.sh` points ZapZap's start menu entry (`~/.local/share/applications/com.rtosta.zapzap.desktop`) to `zapzap-glass` when ZapZap is installed. The WhatsApp parts were measured in ZapZap's DevTools (View → Open DevTools); WhatsApp renames things now and then |
-| `home/.local/share/ZapZap/customizations/global/css/rice-font.css` | `~/.local/share/ZapZap/customizations/global/css/` | WhatsApp in ZapZap in `JetBrainsMono Nerd Font Propo` (all text; emoji stay emoji through `Noto Color Emoji`), in both looks. ZapZap loads the CSS files of this folder only with "custom CSS" on: `install.sh` sets `[custom] global\css\enabled=true` in `~/.config/ZapZap/ZapZap.conf` (backup first if it changes) |
-| `fontconfig/conf.d/50-jetbrains.conf` | `~/.config/fontconfig/conf.d/` | apps that just ask for "the normal font" (`sans-serif`, `system-ui`: Electron apps, Steam's dialogs, the Zen interface ...) get `JetBrainsMono Nerd Font Propo`; the same file in both looks |
-| `home/skripte/alles-auf-0.6.txt` + `alles-auf-0.75.txt` | `~/skripte/` | the glass opacity in one go: every see-through surface of the glass look gets 0.6 or 0.75 black, whatever is in the files now (kitty, Waybar, rofi, swaync, swayosd, GTK 3 and 4, TIDAL (template and its theme), Discord, Steam (window and the game Properties window), Zen, riceoverview, cava, ZapZap). The two files are the same, only `A=` in line 2 differs (another value: copy one and change it, between 0 and 1 with a dot). Run: `bash ~/skripte/alles-auf-0.6.txt` (or paste the text into the terminal). It finds each spot by the text around the value, checks every spot first and changes nothing if one is missing; the first time, every changed file gets a backup `<file>.bak-opacity`. In the glass look matugen runs once afterwards (Waybar, swaync, swayosd reload); restart Zen, Steam, TIDAL, Nautilus, ZapZap, cava and riceoverview yourself, Discord: Ctrl+R, kitty: new windows. While flat is on it changes the saved glass look instead (`~/.local/share/rice-switch/glass.tar.gz`, the old one goes into `backups/`), you see it after `rice glass`; flat itself stays as it is. Needs a Zen profile (Zen started once) |
-| `home/skripte/flat-tint-settings.txt` | `~/skripte/` | the window backgrounds of the flat look in one go, set in lines 2 and 3: `MODE=opaque` = the matugen `surface` tint, solid (`A` is not used); `MODE=tint` = the same tint, `A` = how solid (e.g. 0.95); `MODE=black` = no tint, black, `A` = how solid (e.g. 0.9). Changes kitty (`background_opacity` + the `background` line of its matugen template), Waybar, swaync, swayosd, GTK 3 and 4, the matugen templates for rofi, Steam, TIDAL, Zen and Discord (`--bg-3`, `--bg-4`) and riceoverview. It finds each spot by its name, whatever value is in it now, so it works from any mode to any other, as often as you want; it checks every spot first and changes nothing if one is missing. Only while flat is on (`rice flat`), the glass look is never touched. Every file it changes is copied first into `~/.local/share/flat-bg-backups/<date>/` (the last 10 stay). Then matugen runs once (wallpaper from `awww query`, else the awww cache); restart Zen, Steam, TIDAL, Nautilus and riceoverview yourself, Discord: Ctrl+R. For one command per mode: copy the file and change lines 2 and 3 |
-| `home/.local/bin/riceoverview` | `~/.local/bin/` | `riceoverview` = one window in the look of the rice with four pages: **Keys** (every keybind in `hypr/*.lua`, with a warning when a program it starts isn't installed), **Colors** (wallpaper, the accent / border / text-on-accent colors matugen made from it, and every file matugen writes), **Startup** (what starts with Hyprland, environment variables) and **Files** (every config file of the rice). The search filters all pages. Every file and line has a Neovim button: Hyprland opens it at that line in a new kitty window (riceoverview asks Hyprland through its socket, it doesn't start programs itself). Reads the configs again when they change; Esc clears the search, then closes. Only reads: the first thing it does is make the kernel forbid itself to change files or start programs (Landlock + seccomp). `riceoverview --text` prints the keybinds. Needs `python-gobject`, `gtk4` |
-| `home/.local/bin/lll-check` | `~/.local/bin/` | `lll-check` (optional: seconds to wait, default 5) = switch to a game within 5 s, then it shows whether the low latency layer is loaded in the focused window and its child processes (gamescope): **AN** / **AUS** per Vulkan process with mode and queue depth (reads `/proc/<pid>/maps`). If it isn't loaded it looks for the reason: `LOW_LATENCY_LAYER` missing or not exactly `1`, `DISABLE_LOW_LATENCY_LAYER` set, layer file not in the game's search paths, library missing or 32/64-bit mismatch, plus a load test with `vulkaninfo` |
-| `home/.local/bin/dfetch` | `~/.local/bin/` | `dfetch` = fastfetch alone in the window: clears it (so the typed command is gone), runs fastfetch, hides the cursor and waits for one key; after the key the window is cleared again and the normal prompt comes back. When the accent color changes it shows itself again at once, in the same window, with the new logo and colors: every open dfetch leaves a file named after its process number in `$XDG_RUNTIME_DIR/dfetch`, matugen's fastfetch hook runs `dfetch --reload` right after it painted the new logo, and that sends each open dfetch the signal `USR1` (only processes that really are a dfetch; old numbers are removed). Ctrl+C or closing the window also cleans up. A zsh script, so fastfetch still shows `zsh` as the shell. For a separate window that only shows fastfetch: `kitty zsh -c 'fastfetch; printf "\033[?25l"; sleep infinity' &` |
-| `home/.local/share/applications/zen.desktop` | `~/.local/share/applications/` | starts Zen through XWayland |
-| `home/.local/share/icons/default/index.theme` | `~/.local/share/icons/default/` | cursor theme "default" = `breeze_cursors`, for X11 apps that don't read `XCURSOR_THEME` (e.g. Steam) |
-| `home/.local/share/flatpak/overrides/global` | `~/.local/share/flatpak/overrides/` | Flatpak settings for all apps: GTK4 apps may read `~/.config/gtk-4.0` (so Flatpaks like Gear Lever or Euphonica get the same glass as Nautilus) and are told to be dark (`ADW_DEBUG_COLOR_SCHEME=prefer-dark`), MangoHud config readable + `MANGOHUD=1`, `GTK_THEME` / `ICON_THEME` unset |
-| `home/.local/share/icons/rice/` | `~/.local/share/icons/rice/` | icon theme: Adwaita, only the folders white and filled (`Inherits=Adwaita,hicolor`, app icons stay default). `make.py` draws the folder SVGs (front `#ffffff`, back `#cfcfcf`); `make-accent.py` is the same program made by matugen with the accent color (back 19 % darker), matugen runs it after every change. Back to white folders: `cd ~/.local/share/icons && python3 rice/make.py` |
+| Hyprland | `hypr/themes/mocha.lua` | `hypr/rice.lua` (`local accent = colors.lavender`) |
+| hyprtoolkit (Hyprland's own dialogs) | `hypr/themes/mocha.conf` | `hypr/hyprtoolkit.conf` (`$accent = $lavender`) |
+| Waybar | `waybar/themes/mocha.css` | `waybar/style.css` |
+| rofi | `rofi/mocha.rasi` | `rofi/config.rasi` (`accent: @lavender`) |
+| GTK 3 (also Waybar's menus and the file dialogs) | `gtk-3.0/mocha.css` | `gtk-3.0/gtk.css` (`@define-color accent @lavender`) |
+| GTK 4 / libadwaita | `gtk-4.0/mocha.css` | `gtk-4.0/gtk.css` |
+| kitty | `kitty/current-theme.conf` (official Catppuccin kitty theme) | |
+| starship | palette inside `starship.toml` | `accent` (+ `accent_dark` for the path half of the pill) |
+| btop | `btop/themes/catppuccin_mocha.theme` (official) | `btop/btop.conf` |
+| cava | colours in `cava/config` | |
 
-Notes:
+**Hyprland borders:** the active window gets the accent, inactive ones Surface0. A window alone on
+its workspace (or maximized) always has the Surface0 border, also while it has the focus
+(`hypr/rice.lua`). `hypr/animations.lua` has the fix for the short flash of the old window's border
+when a second window opens next to it (the border fade is paused for 200 ms in exactly that moment).
 
-- MangoHud uses a `MangoHud.conf` **in a game's install folder** before `~/.config/MangoHud/MangoHud.conf`. Old GOverlay files there (e.g. `steamapps/common/Half-Life 2/MangoHud.conf` with `fps_limit=165`) override the 162 cap. Find them: `find ~/.local/share/Steam/steamapps/common -maxdepth 3 -name MangoHud.conf`
-- `hent.txt` (old fastfetch logo) is deliberately **not** in this public repo.
-- Direct scanout for native Wayland + Vulkan on NVIDIA (Proton with `PROTON_ENABLE_WAYLAND=1`, SuperTuxKart with Vulkan, Sober): without the quirk Hyprland also offers compressed buffer formats, the NVIDIA driver picks one (modifier `0x300000000e08014`) and the monitor plane can't read it. Hyprland's scanout hint in fullscreen only helps apps that rebuild their swapchain (vkcube does, games don't), so direct scanout silently fails (`directScanoutBlockedBy` stays empty). `skip_non_kms_dmabuf_formats` offers only formats the monitor can read from the start (`0x300000000606014`), so direct scanout works. Cost: apps no longer get compressed formats (a bit more memory bandwidth).
-- GameMode toggles per process: `gamemoded --request=<pid>` switches it on and, called again, off. `performance.lua` remembers the PIDs it already registered so a second game window doesn't switch it off. Check with `gamemoded -s`. GameMode only changes CPU settings (governor `performance`, P-cores, split lock) for users in the group `gamemode` (`sudo usermod -aG gamemode $(whoami)`, then log in again; `install.sh` does this). Without it pkexec refuses ("This incident has been reported") and the governor stays `powersave`. Harmless journal lines: `intel-rapl … energy_uj` (iGPU check, root only), `org.freedesktop.ScreenSaver` (nothing offers it without hypridle), `Skipping ioprio`.
-- Login screen and lock screen = desktop wallpaper (`install.sh` does all of it): `sudo install -d -o $USER -g $USER -m 755 /var/lib/sddm-wallpaper` (SDDM runs as its own user and can't read `~`, so the picture is copied there), in `~/.config/waypaper/config.ini` `post_command = ~/.local/bin/sddm-wallpaper $wallpaper ; matugen image $wallpaper --source-color-index 0 -q -t scheme-content` (Waypaper replaces `$wallpaper` with the quoted path after every change; the matugen part colors everything, see the next note), and in the installed SDDM theme `/usr/share/sddm/themes/rice`: `theme.conf` `background=/var/lib/sddm-wallpaper/current`, `Main.qml` `#33000000` (0.2, used by the password field, the session button and Restart / Shut down), corners from `radius` in `theme.conf`. `hypr/hyprlock.conf` reads the same file (`path = /var/lib/sddm-wallpaper/current`); without these steps the lock screen has no picture. The copy in `legacy-ai/sddm/rice/` is the old untouched version. Preview without logging out: `sddm-greeter-qt6 --test-mode --theme /usr/share/sddm/themes/rice`
-- Accent color (matugen): `matugen image <picture> --source-color-index 0 -t <scheme>` fills every template in `matugen/config.toml` with a color from the picture and runs the reload commands. `-t scheme-content` (used here) = the real color from the picture, as strong or weak as it is there; `scheme-fidelity` = the same accent (only the unused third color differs); `scheme-neutral` = almost grey; `scheme-tonal-spot` = calm pastel (default without `-t`); `scheme-vibrant` = as strong as possible; `scheme-monochrome` = black and white again. Grey wallpapers become white on their own through `fallback_color` in `matugen/config.toml`. `--source-color-index 0` takes the most common color without asking (otherwise matugen asks, which fails when Waypaper starts it). Waybar, Hyprland border, kitty, btop, swaync, swayosd, the folder icons and the fastfetch logo change right away; GTK apps (Nautilus) and TIDAL after a restart (TIDAL: quit it from the tray). Discord is not colored.
-- "Ultra low latency" in every game (NVIDIA's Low Latency Mode "Ultra" never worked for Vulkan, even on Windows, so it is rebuilt per graphics API). Lines in `/etc/environment` (read at login, so every program gets them):
-  - `LOW_LATENCY_LAYER=1`, `LOW_LATENCY_LAYER_HOTKEY=off`, `LOW_LATENCY_LAYER_MODE=drain`: every Vulkan game (native Linux games, and Proton games through DXVK/VKD3D) gets the layer [low_latency_layer-noapi](https://github.com/DatCaptainHorse/low_latency_layer-noapi) (fork of [Korthos-Software/low_latency_layer](https://github.com/Korthos-Software/low_latency_layer) that needs no Reflex/Anti-Lag in the game). Queue depth stays at its default 0: before each frame the game waits until the GPU has finished the last one (what Reflex and Anti-Lag do). `drain` instead of `auto`, because `auto` would aim at fixed refresh times (`deadline`), and with G-Sync below the 162 cap there are none. Hotkey off = always on.
-  - `DXVK_CONFIG_FILE=/home/viggo/.config/dxvk.conf` (DX9/10/11 through Proton) and `VKD3D_SWAPCHAIN_LATENCY_FRAMES=1` (DX12 through Proton): 1 frame queued instead of 3.
-  - NVIDIA only: `__GL_MaxFramesAllowed=1` (OpenGL games) and `PROTON_ENABLE_NVAPI=1` (Proton games can offer NVIDIA Reflex; turn it on in the game's menu).
-  - Not for Flatpak games: a Flatpak doesn't see Vulkan layers of the system (SuperTuxKart from pacman, not Flathub). Not for 32-bit games (the layer is built for 64 bit). Turn it off for one game (it stutters, or Reflex/Anti-Lag is on in its menu, two pacers would fight): Steam launch options `DISABLE_LOW_LATENCY_LAYER=1 %command%`.
-  - Don't install the AUR package `vulkan-low-latency-layer` as well: same layer name, Vulkan drops one of them. Update the layer: `cd ~/src/low_latency_layer-noapi && git pull && cmake --build build && sudo cmake --install build`.
-- `hyprland.lua` starts `~/.local/bin/wallpaper-restore` at login. That script belongs to the old rice (`legacy-ai/home/.local/bin/`), my version doesn't install it.
+---
 
-## Old AI rice (legacy)
+## Files
 
-Everything the vault contained until 26.11.2026 is in [`legacy-ai/`](legacy-ai/), unchanged: the full AI-made rice, the guides (maintenance, performance, low latency gaming, Quickshell), the setup scripts and `reset-to-default.sh`. Its old README is [`legacy-ai/README.md`](legacy-ai/README.md).
+Every folder here is a folder in `~/.config` (e.g. `waybar/` → `~/.config/waybar/`), except `home/`
+(→ `~`), `system/` (→ `/`) and `old-scripts/`.
 
-Install it (same backups as above):
+| Folder / file | What it is |
+|---|---|
+| `hypr/hyprland.lua` | only loads my files, plus the monitor line (`install.sh` fits it to your PC) |
+| `hypr/settings.lua` | keyboard layout, dwindle layout |
+| `hypr/fixes.lua` | keeps apps working: cursor, GTK file dialogs through the portal, no self-maximizing, XWayland drag fix |
+| `hypr/performance.lua` | MangoHud, tearing, direct scanout, VRR, flat mouse, video rules, GameMode for game windows |
+| `hypr/autostart.lua` | polkit agent, swaync, swayosd, clipboard history |
+| `hypr/keybinds.lua` | all shortcuts (see below) |
+| `hypr/rice.lua` | gaps, 2 px borders, 15 px rounding, border colours |
+| `hypr/animations.lua` | animation speed (`tempo`) and the border flash fix |
+| `hypr/scripts/` | `focus.lua` (move focus without the cursor flashing up), `float.lua` (Super + V) |
+| `hypr/themes/` | Catppuccin Mocha for Hyprland (`mocha.lua`) and hyprtoolkit (`mocha.conf`) |
+| `hypr/hyprtoolkit.conf` | Hyprland's own dialogs (screen share picker etc.) in Mocha |
+| `waybar/` | the bar: logo (opens rofi), workspace dots, window title, clock, tray, RAM, CPU, volume, network, bluetooth |
+| `rofi/` | app launcher with a picture on the left (`~/Pictures/rofi/`) |
+| `kitty/` | terminal: JetBrainsMono, cursor trail, zsh as shell |
+| `gtk-3.0/`, `gtk-4.0/` | Mocha for GTK apps; `settings.ini` with sharp, grayscale text |
+| `swaync/` | notifications in Mocha |
+| `fontconfig/fonts.conf` | JetBrainsMono for sans-serif/serif/monospace, and every Regular/Medium becomes SemiBold |
+| `starship.toml` | two-line prompt with frame lines and a pill (Arch logo in the accent, path in the darker accent) |
+| `fastfetch/` | `ff.jsonc`: the small fastfetch (`ff`), `config.jsonc`: the big one |
+| `btop/`, `cava/` | in Catppuccin Mocha |
+| `nvim/` | Neovim with LazyVim (always in insert mode in files, Ctrl+S saves, Ctrl+Q quits) |
+| `MangoHud/` | FPS limit 162 (170 Hz), vsync, per game settings |
+| `dxvk.conf` | DX9/10/11 games: 1 frame latency |
+| `mimeapps.list` | default apps |
+| `xdg-desktop-portal/`, `environment.d/`, `systemd/`, `vibrantLinux/` | small system helpers |
+| `home/.zshrc` | zsh: history, completion, eza, starship, `ff` |
+| `home/.local/bin/` | `check-direct-scanout` (Super + Home), `lll-check` (is the low latency layer active in a game?) |
+| `home/.local/share/applications/zen.desktop` | Zen through XWayland |
+| `system/` | SDDM login theme `rice`, sysctl, earlyoom, zram, GPU full speed services |
+| [`catppuccin-apps.sh`](catppuccin-apps.sh) | Catppuccin for Discord, Steam, TIDAL, ZapZap and Zen (see below) |
+| `old-scripts/` | scripts of the old looks (see below) |
+
+---
+
+## Keybinds
+
+| Keys | Does |
+|---|---|
+| Super + Q | kitty |
+| Super + R | rofi |
+| Super + E | Nautilus |
+| Super + L | lock (hyprlock) |
+| Super + Shift + V | clipboard history |
+| Super + Shift + S / Print | screenshot of an area / the whole screen → `~/Pictures/Screenshots` + clipboard |
+| Super + Home | is direct scanout active? |
+| Super + C / Super + Shift + C | close / kill window |
+| Super + F / Super + Shift + F | fullscreen / maximize |
+| Super + V | floating on/off |
+| Super + J | toggle split |
+| Super + S | special workspace |
+| Super + arrows / + Shift / Ctrl + ←→ | move focus / move window / swap window |
+| Super + 1…0 / + Shift | go to workspace / move window there |
+| Super + mouse left / right | drag / resize window |
+| Super + M | leave Hyprland |
+
+---
+
+## Catppuccin for the apps
+
+[`catppuccin-apps.sh`](catppuccin-apps.sh) gives Discord, Steam, TIDAL, ZapZap and Zen the same
+Catppuccin Mocha Lavender look. It only touches the apps' own theme settings, never the desktop
+configs, and copies every file it changes to `<file>.bak-catppuccin` first.
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/viggo0paal21/Arch-Linux-Vault/main/legacy-ai-help-version.sh)
+bash catppuccin-apps.sh                # all apps (they must be closed)
+bash catppuccin-apps.sh steam tidal    # only these apps
+bash catppuccin-apps.sh undo [apps]    # everything back
 ```
 
-or `~/config-backup/legacy-ai-help-version.sh`. Unlike my own version it also installs the SDDM theme and `/etc/sudoers.d/pwfeedback`, and sets the old gsettings (Back-In-Black, icons rice).
+| App | What it gets |
+|---|---|
+| Discord (Vencord) | the official Catppuccin Mocha Lavender theme + JetBrainsMono |
+| Steam (Millennium) | own Millennium theme "Catppuccin Mocha Lavender": the normal Steam layout, made from Steam's own stylesheets with the colours swapped, rounder corners, JetBrainsMono. **Run `bash catppuccin-apps.sh steam` again after a Steam update** (Steam renames its classes) |
+| TIDAL (tidal-hifi) | its Catppuccin theme in Lavender, everything on Base like the Waybar, "For you" tiles and player bar in Crust, now playing always on Base, rounded corners |
+| ZapZap (WhatsApp) | the official Catppuccin userstyle for WhatsApp Web |
+| Zen | the official Catppuccin Zen theme, Base behind sites that "Zen Internet" makes transparent |
+
+---
+
+## Gaming and latency
+
+- **MangoHud** in every game (`MANGOHUD=1`), FPS limit 162 for 170 Hz (keeps G-Sync active), overlay
+  hidden (Shift + F12 shows it). `install.sh` changes the limit for your refresh rate.
+- **Hyprland:** tearing allowed, direct scanout, VRR in fullscreen, flat mouse (`hypr/performance.lua`).
+- **Low latency Vulkan layer** `low_latency_layer-noapi` in every Vulkan game, built from source by
+  `install.sh`. Check it in a running game: `lll-check`.
+- **/etc/environment:** MangoHud for OpenGL too, DX12 with 1 queued frame, DXVK with `dxvk.conf`;
+  with NVIDIA also OpenGL vsync, 1 queued frame and Reflex for Proton.
+- **GameMode** starts by itself for game windows (`steam_app_*`, `cs2`), no launch options needed.
+- **System:** split lock mitigation and NMI watchdog off, earlyoom, zram, GPU always at full clocks.
+
+---
+
+## Old scripts
+
+[`old-scripts/`](old-scripts/) keeps every script of the looks before. They belong to the old glass/flat
+setup with matugen and are **not used by this rice**; the complete working state is in the branch
+`old-glass-flat`.
+
+| Script | Was for |
+|---|---|
+| `install-glass.sh`, `install-flat.sh` | installer of the glass / flat look |
+| `rice` | switcher between glass and flat |
+| `riceoverview` | window with every keybind, colour and file of the old rice |
+| `dfetch` | fastfetch alone in a window, redrawn when matugen changed the accent |
+| `steam-glass`, `zapzap-glass` | see-through Steam main window / ZapZap |
+| `sddm-wallpaper` | copied the wallpaper to the login screen |
+| `fastfetch-logo-color.sh`, `matugen-fastfetch-logo.sh` | painted the fastfetch logo in the matugen accent |
+| `legacy-ai-help-version.sh` | installer of the old AI rice |
+| `skripte/` | one-command settings for the glass/flat window backgrounds |

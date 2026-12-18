@@ -36,6 +36,9 @@ hl.config({
         direct_scanout = true,      -- fullscreen games go straight to the monitor, bypassing Hyprland
         cm_auto_hdr    = 0,         -- no automatic HDR
     },
+    quirks = {
+        skip_non_kms_dmabuf_formats = true, -- NVIDIA: direct scanout for native Wayland games (was in hyprland.lua)
+    },
     misc = {
         vrr = 2,                    -- G-Sync/VRR: 0 = off, 1 = always, 2 = fullscreen only
     },
@@ -63,6 +66,7 @@ hl.window_rule({
     immediate = false,
 })
 
+
 -- DOOM (Steam app 379720) in real fullscreen
 hl.window_rule({
     name             = "doom-fullscreen",
@@ -71,12 +75,6 @@ hl.window_rule({
 })
 
 
-------------------
----- TOOLS ----
-------------------
-
--- Super + Home: shows whether direct scanout is active right now
-hl.bind("SUPER + Home", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.local/bin/check-direct-scanout"))
 
 
 

@@ -1,119 +1,78 @@
 {
-  "layer": "top",
-  "position": "top",
-  "height": 40,
-  "spacing": 5,
-  "margin-top": 7,
-  "margin-left": 13,
-  "margin-right": 13,
 
-  "modules-left": [
-    "custom/logo", "hyprland/workspaces", "hyprland/window"
-  ],
 
-  "modules-center": [
-    "clock"
-  ],
+    "layer": "top",
+    "position": "top",
 
-  "modules-right": [
-    "tray",
-    "cpu",
-    "memory",
-    "group/volume",
-    "bluetooth",
-    "network",
-    "custom/power"
-  ],
+    "height": 30,
+    "spacing": 4,
+    "margin-top": 10,
+    "margin-left": 20,
+    "margin-right": 20,
 
-  "hyprland/workspaces": {
-    "format": "{icon}",
-    "on-click": "activate",
-    "tooltip": false,
-    "format-icons": {
-      "active": "●",
-      "default": "●",
-      "empty": "●"
-    }
-  },
+    "modules-left": [
+        "custom/logo",
+        "hyprland/workspaces",
+        "hyprland/window",
+    ],
 
-  "custom/logo": {
-    "format": "\udb82\udcc7",
-    "on-click": "rofi -show drun",
-    "tooltip": false
-  },
+    "modules-center": [
+        "clock",
+    ],
 
-  "hyprland/window": {
-    "format": "{}",
-    "max-length": 50
-  },
+    "modules-right": [
+        "tray",
+        "memory",
+        "cpu",
+        "pulseaudio",
+        "network",
+        "bluetooth"
+    ],
 
-  "bluetooth": {
-    "format": "\udb80\udcaf",
-    "format-off": "\udb80\udcb2",
-    "format-disabled": "",
-    "format-connected": "\udb80\udcb1 {num_connections}",
-    "on-click": "adw-bluetooth"
-  },
 
-  "cpu": {
-    "format": "\uf4bc {usage}%",
-    "interval": 2
-  },
+        "hyprland/workspaces": {
+        "format": "{icon}",
+        "on-click": "activate",
+        "format-icons": {
+            "active": "●",
+            "default": "●",
+            "empty": "●"
+        }
+    },
 
-  "memory": {
-    "format": "\uefc5 {}%",
-    "interval": 5
-  },
+    "pulseaudio": {
+        "format": "\uf028  {volume}%",
+    },
+    
+    "memory": {
+        "format": "\uefc5  {}%"
+    },
 
-  "network": {
-    "format-wifi": "\uf1eb",
+    "tray": {
+        "spacing": 10
+    },
+
+    "cpu": {
+        "format": "\uf4bc {usage}%"
+    },
+
+    "custom/logo": {
+        "format": "\udb82\udcc7",
+        "on-click": "rofi -show drun", 
+    },
+
+    "bluetooth": {
+        "format": "\udb80\udcaf",
+        "on-click": "adw-bluetooth"
+    },
+
+    "network": {
+    "interval": 5,
+    "format-wifi": "\udb81\udda9",
     "format-ethernet": "\udb80\ude00",
     "format-disconnected": "\udb81\uddaa",
+    "tooltip-format": "{ifname}: {ipaddr}/{cidr} (gw {gwaddr})",
+    "tooltip-format-wifi": "SSID: {essid}\nSignal: {signalStrength}%\nFreq: {frequency} MHz\nIP: {ipaddr}/{cidr}",
     "on-click": "nm-wifi-gui"
-  },
-
-
-  "custom/power": {
-    "format": "\u23fb",
-    "tooltip": false,
-    "menu": "on-click",
-    "menu-file": "~/.config/waybar/power_menu.xml",
-    "menu-actions": {
-      "shutdown": "systemctl poweroff",
-      "reboot": "systemctl reboot",
     }
-  },
-
-
-
-  "group/volume": {
-  "orientation": "horizontal",
-  "drawer": {
-    "transition-duration": 300,
-    "transition-left-to-right": false
-  },
-  "modules": ["pulseaudio", "pulseaudio/slider"]
-},
-
-"pulseaudio/slider": {
-  "min": 0,
-  "max": 100,
-  "orientation": "horizontal"
-},
-
-
-
-
-  "pulseaudio": {
-    "format": "\uefcf {volume}%",
-    "format-muted": "\ueee8"
-  },
-
-  "clock": {
-    "format": "{:%a %d.%m.  %H:%M}"
-  },
-
-  "tray": {
-    "spacing": 8
-  }
 }

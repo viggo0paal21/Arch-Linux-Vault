@@ -1,7 +1,0 @@
-* {
-    foreground: {{colors.primary.default.hex}};
-    lightfg: {{colors.primary.default.hex}};
-    selected-normal-foreground: {{colors.on_primary.default.hex}};
-    border-dim: {{colors.secondary_container.default.hex}};
-    surface: {{colors.surface.default.hex}};
-}

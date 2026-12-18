@@ -1,4 +1,0 @@
-:root {
-  --text-color: {{colors.primary.default.hex}};
-  --border-dim: {{colors.secondary_container.default.hex}};
-}
