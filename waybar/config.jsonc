@@ -22,7 +22,7 @@
     "group/volume",
     "bluetooth",
     "network",
-    "custom/notification-center"
+    "custom/power"
   ],
 
   "hyprland/workspaces": {
@@ -72,11 +72,17 @@
     "on-click": "nm-wifi-gui"
   },
 
-  "custom/notification-center": {
-    "format": "\uf0f3",
-    "on-click": "swaync-client -t"
-  },
 
+  "custom/power": {
+    "format": "\u23fb",
+    "tooltip": false,
+    "menu": "on-click",
+    "menu-file": "~/.config/waybar/power_menu.xml",
+    "menu-actions": {
+      "shutdown": "systemctl poweroff",
+      "reboot": "systemctl reboot",
+    }
+  },
 
 
 

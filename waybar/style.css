@@ -75,6 +75,7 @@ window#waybar {
 }
 
 
+
 #window {
   color: @accent;
   padding: 0 12px;
@@ -116,10 +117,10 @@ window#waybar {
 #pulseaudio,
 #clock,
 #tray,
-#custom-notification-center,
 #bluetooth,
 #workspaces,
 #window,
+#custom-power,
 #custom-logo {
   background: none;
   padding: 0 8px;
@@ -153,7 +154,6 @@ window#waybar {
   
 }
 
-#custom-notification-center {
+#custom-power {
   color: @accent;
-  font-size: 15px;
 }
