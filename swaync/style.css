@@ -135,7 +135,7 @@ notificationwindow, blankwindow {
 .notification-row .notification-background .notification .notification-default-action .notification-content {
   background: transparent;
   border-radius: var(--border-radius);
-  padding: 0;
+  padding: 4px 8px;
 }
 
 .notification-row .notification-background .notification .notification-default-action .notification-content .image {

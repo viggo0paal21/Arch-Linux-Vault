@@ -1497,6 +1497,13 @@ if command -v gsettings >/dev/null; then
         && gsettings set org.gnome.desktop.interface document-font-name "$UI_FONT" 2>/dev/null \
         && gsettings set org.gnome.desktop.interface monospace-font-name 'JetBrainsMono Nerd Font 11' 2>/dev/null \
         && info "GTK: theme adw-gtk3-dark, dark mode, cursor $CURSOR 24, icons rice, font $UI_FONT"
+    # text snapped to the pixel grid (same as gtk-4.0/settings.ini): without it GTK 4 puts the 2nd and
+    # later lines of a text off the grid and the tops of capitals look cut; grayscale = no "Smooth text"
+    gsettings set org.gnome.desktop.interface font-hinting 'slight' 2>/dev/null || true
+    gsettings set org.gnome.desktop.interface font-antialiasing 'grayscale' 2>/dev/null || true
+    if gsettings range org.gnome.desktop.interface font-rendering >/dev/null 2>&1; then
+        gsettings set org.gnome.desktop.interface font-rendering 'manual' 2>/dev/null || true
+    fi
     # no blueman icon in the tray (Waybar has its own bluetooth module); blueman-applet keeps running
     gsettings set org.blueman.general plugin-list '["!StatusNotifierItem"]' 2>/dev/null \
         && info "blueman tray icon off"
