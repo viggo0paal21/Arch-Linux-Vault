@@ -30,7 +30,7 @@ hl.animation({ leaf = "fade", enabled = true, speed = 3.03 / tempo, bezier = "al
 -- So exactly then the border fade is switched off for a moment.
 
 hl.curve("smartBorderFade", { type = "bezier", points = { { 0.25, 0.1 }, { 0.25, 1 } } })
-local border_fade = { leaf = "border", enabled = true, speed = 5 / tempo, bezier = "smartBorderFade" }
+local border_fade = { leaf = "border", enabled = true, speed = 6 / tempo, bezier = "smartBorderFade" }
 hl.animation(border_fade)
 
 -- true if `old` was the only tiled window on its workspace (or maximized) before `new` opened

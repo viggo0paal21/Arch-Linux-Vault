@@ -47,7 +47,7 @@ inputbar {
 }
 
 entry {
-    placeholder: "Search 󰄛";
+    placeholder: "Search 󰣇";
     text-color: @text;
     placeholder-color: @overlay0;
     cursor-color: @accent;

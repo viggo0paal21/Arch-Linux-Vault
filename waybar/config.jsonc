@@ -66,6 +66,10 @@
         "on-click": "adw-bluetooth"
     },
 
+    "clock": {
+    "format": "{:%a %d.%m.  %H:%M}"
+    },
+
     "network": {
     "interval": 5,
     "format-wifi": "\udb81\udda9",

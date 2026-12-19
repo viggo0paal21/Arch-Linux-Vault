@@ -99,7 +99,7 @@ Every folder here is a folder in `~/.config` (e.g. `waybar/` → `~/.config/wayb
 | `hypr/scripts/` | `focus.lua` (move focus without the cursor flashing up), `float.lua` (Super + V) |
 | `hypr/themes/` | Catppuccin Mocha for Hyprland (`mocha.lua`) and hyprtoolkit (`mocha.conf`) |
 | `hypr/hyprtoolkit.conf` | Hyprland's own dialogs (screen share picker etc.) in Mocha, font Inter |
-| `waybar/` | the bar as three separate pills (left, center, right) with 3 px Surface0 borders: logo (opens rofi), workspace dots, window title, clock, tray, RAM, CPU, volume, network, bluetooth. Inter with JetBrainsMono as fallback for the icons, `tnum` so numbers don't change width |
+| `waybar/` | the bar as three separate pills (left, center, right) with 3 px Surface0 borders: logo (opens rofi), workspace dots, window title, clock with weekday and date (`Sat 19.12.  23:43`), tray, RAM, CPU, volume, network, bluetooth. Inter with JetBrainsMono as fallback for the icons, `tnum` so numbers don't change width |
 | `rofi/` | app launcher with a picture on the left (`~/Pictures/rofi/`), font Inter |
 | `kitty/` | terminal: JetBrainsMono, cursor trail, zsh as shell |
 | `gtk-3.0/`, `gtk-4.0/` | Mocha for GTK apps, Inter in GTK 3 (`gtk.css`, and `gtk-font-name` in `settings.ini` for XWayland apps); `settings.ini` with sharp, grayscale text |
