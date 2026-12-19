@@ -7,7 +7,8 @@
 #  Hyprland (Lua) + Waybar + rofi + kitty + swaync + starship + fastfetch,
 #  GTK 3 (adw-gtk3-dark) and GTK 4 / libadwaita with my own mocha.css,
 #  Neovim with LazyVim, cava + btop in Catppuccin,
-#  JetBrainsMono Nerd Font everywhere in SemiBold (fontconfig/fonts.conf).
+#  Inter for the bar and apps, JetBrainsMono Nerd Font in the terminal,
+#  both in SemiBold (fontconfig/fonts.conf).
 #  The old looks (glass/flat with matugen) are in the git branch old-glass-flat,
 #  their scripts in old-scripts/.
 #
@@ -75,8 +76,8 @@ PACKAGES=(
     # terminal
     fastfetch starship
     btop cava                          # system monitor + audio visualizer, both in Catppuccin (btop/, cava/)
-    # fonts: JetBrainsMono Nerd Font everywhere (made SemiBold by fontconfig/fonts.conf),
-    # Inter only for my SDDM login theme, Noto as fallback
+    # fonts: Inter for the bar, rofi, notifications and GTK apps, JetBrainsMono Nerd Font for
+    # the terminal and as icon fallback (both made SemiBold by fontconfig/fonts.conf), Noto as fallback
     fontconfig noto-fonts inter-font ttf-jetbrains-mono-nerd
     # GTK and Qt look
     gtk3 gtk4 libadwaita
@@ -196,7 +197,7 @@ for arg in "$@"; do
 done
 
 CURSOR=breeze_cursors
-UI_FONT='JetBrainsMono Nerd Font Propo 11'
+UI_FONT='Inter 11'
 
 # questions are read from the keyboard, even when the script itself comes from curl
 if { : < /dev/tty; } 2>/dev/null; then TTY=/dev/tty; else TTY=/dev/stdin; fi
@@ -1110,7 +1111,7 @@ if command -v gsettings >/dev/null; then
 fi
 mkdir -p "$HOME/Pictures/Screenshots" "$HOME/Wallpapers" && info "folders ~/Pictures/Screenshots and ~/Wallpapers ready"
 if command -v fc-cache >/dev/null; then
-    fc-cache -f >/dev/null && info "font cache rebuilt (JetBrainsMono SemiBold everywhere, fontconfig/fonts.conf)"
+    fc-cache -f >/dev/null && info "font cache rebuilt (Inter + JetBrainsMono in SemiBold, fontconfig/fonts.conf)"
 fi
 
 # Discord: Vencord (it loads the Catppuccin theme from catppuccin-apps.sh)

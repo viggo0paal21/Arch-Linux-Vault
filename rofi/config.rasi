@@ -1,7 +1,7 @@
 configuration {
     modi: "drun";
     show-icons: true;
-    font: "JetBrainsMono Nerd Font Propo 12";
+    font: "Inter, JetBrainsMono Nerd Font Propo 12";
 }
 
 @import "mocha.rasi"
@@ -16,7 +16,7 @@ configuration {
 window {
     width: 900px;
     background-color: @base;
-    border: 2px;
+    border: 3px;
     border-color: @surface0;
     border-radius: 15px;
 }

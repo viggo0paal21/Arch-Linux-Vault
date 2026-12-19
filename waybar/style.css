@@ -2,7 +2,8 @@
 
 * {
 
-    font-family: JetBrains Mono Nerd Font;
+    font-family: "Inter", "JetBrainsMono Nerd Font Propo";
+    font-feature-settings: "tnum";
     border-radius: 15;
 }
 
@@ -11,16 +12,26 @@ window#waybar {
 }
 
 window#waybar > box {
-    background-color: @base;
+    background-color: transparent;
     border-radius: 15px;
-    border: 2px solid @surface0;
+    border: 0px solid @surface0;
 }
 
 .modules-right {
-    margin-right: 10px;
+    margin-right: 0px;
+    background-color: @base;
+    border: 3px solid @surface0;
 }
+
+.modules-center {
+    background-color: @base;
+    border: 3px solid @surface0;
+  }
+
 .modules-left {
-    margin-left: 10px;
+    margin-left: 0px;
+    background-color: @base;
+    border: 3px solid @surface0;
 }
 
 
@@ -106,8 +117,8 @@ window#waybar > box {
 
 tooltip {
     background: @base;
-    border: 2px solid @surface1;
-    border-radius: 0px; 
+    border: 3px solid @surface0;
+    border-radius: 15px; 
 }
 
 tooltip label {
@@ -116,7 +127,7 @@ tooltip label {
 
 menu {
     background: @base;
-    border: 2px solid @surface1;
+    border: 3px solid @surface1;
     padding: 4px 0;
 }
 

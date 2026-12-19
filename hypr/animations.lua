@@ -1,6 +1,27 @@
-local tempo = 3
+local tempo = 2.75
 
 hl.animation({ leaf = "global", enabled = true, speed = 8 / tempo, bezier = "default" })
+
+--[[
+-- ==== ANIMATIONS (old glass rice, with overshoot) ==== --
+hl.curve("wind", { type = "bezier", points = { { 0.05, 0.9 }, { 0.1, 1.05 } } })
+hl.curve("winIn", { type = "bezier", points = { { 0.1, 1.1 }, { 0.1, 1.1 } } })
+hl.curve("winOut", { type = "bezier", points = { { 0.3, -0.3 }, { 0, 1 } } })
+hl.curve("almostLinear", { type = "bezier", points = { { 0.5, 0.5 }, { 0.75, 1.0 } } })
+
+-- speed = duration in tenths of a second, divided by tempo: tempo 1.5 = everything 1.5x faster
+hl.animation({ leaf = "windows", enabled = true, speed = 6 / tempo, bezier = "wind", style = "slide" })
+hl.animation({ leaf = "windowsIn", enabled = true, speed = 6 / tempo, bezier = "winIn", style = "slide" })
+hl.animation({ leaf = "windowsOut", enabled = true, speed = 5 / tempo, bezier = "winOut", style = "slide" })
+hl.animation({ leaf = "windowsMove", enabled = true, speed = 5 / tempo, bezier = "wind", style = "slide" })
+hl.animation({ leaf = "layers", enabled = true, speed = 6 / tempo, bezier = "wind", style = "popin 90%" })
+hl.animation({ leaf = "layersIn", enabled = true, speed = 6 / tempo, bezier = "winIn", style = "popin 90%" })
+hl.animation({ leaf = "layersOut", enabled = true, speed = 5 / tempo, bezier = "winOut", style = "popin 90%" })
+hl.animation({ leaf = "workspaces", enabled = true, speed = 5 / tempo, bezier = "wind" })
+hl.animation({ leaf = "fadeIn", enabled = true, speed = 1.73 / tempo, bezier = "almostLinear" })
+hl.animation({ leaf = "fadeOut", enabled = true, speed = 1.46 / tempo, bezier = "almostLinear" })
+hl.animation({ leaf = "fade", enabled = true, speed = 3.03 / tempo, bezier = "almostLinear" })
+]]
 
 -- ==== BORDER FIX ==== --
 -- When a second window opens next to a window that was alone, Hyprland takes
@@ -8,9 +29,11 @@ hl.animation({ leaf = "global", enabled = true, speed = 8 / tempo, bezier = "def
 -- starting from the bright accent color. That is the short flash.
 -- So exactly then the border fade is switched off for a moment.
 
-local border_fade = { leaf = "border", enabled = true, speed = 8 / tempo, bezier = "default" }
+hl.curve("smartBorderFade", { type = "bezier", points = { { 0.25, 0.1 }, { 0.25, 1 } } })
+local border_fade = { leaf = "border", enabled = true, speed = 5 / tempo, bezier = "smartBorderFade" }
 hl.animation(border_fade)
 
+-- true if `old` was the only tiled window on its workspace (or maximized) before `new` opened
 -- true if `old` was the only tiled window on its workspace (or maximized) before `new` opened
 local function was_alone(old, new)
 	if not old or not new or old.address == new.address then
@@ -51,4 +74,3 @@ hl.on("window.open_early", function(new)
 		hl.animation(border_fade)
 	end, { timeout = 200, type = "oneshot" })
 end)
-

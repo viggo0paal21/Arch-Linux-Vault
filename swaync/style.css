@@ -1,7 +1,7 @@
 * {
   all: unset;
   font-size: 14px;
-  font-family: "JetBrainsMono Nerd Font Propo";
+  font-family: "Inter", "JetBrainsMono Nerd Font Propo";
   transition: 200ms;
 }
 
@@ -38,7 +38,7 @@ trough {
 
 /* notifications */
 .notification-background {
-  box-shadow: 0 0 0px 0 rgba(0, 0, 0, 0.0), inset 0 0 0 2px #45475a;
+  box-shadow: 0 0 0px 0 rgba(0, 0, 0, 0.0), inset 0 0 0 3px #45475a;
   border-radius: 15px;
   margin: 18px;
   background: #181825;
@@ -135,7 +135,7 @@ trough {
 
 /* control center */
 .control-center {
-  box-shadow: 0 0 0px 0 rgba(0, 0, 0, 0.0), inset 0 0 0 2px #313244;
+  box-shadow: 0 0 0px 0 rgba(0, 0, 0, 0.0), inset 0 0 0 3px #313244;
   border-radius: 15px;
   background-color: #1e1e2e;
   color: #cdd6f4;
