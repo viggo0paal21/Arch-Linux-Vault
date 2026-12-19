@@ -90,9 +90,9 @@ Every folder here is a folder in `~/.config` (e.g. `waybar/` → `~/.config/wayb
 |---|---|
 | `hypr/hyprland.lua` | only loads my files, plus the monitor line (`install.sh` fits it to your PC) |
 | `hypr/settings.lua` | keyboard layout, dwindle layout |
-| `hypr/fixes.lua` | keeps apps working: cursor, GTK file dialogs through the portal, no self-maximizing, XWayland drag fix |
+| `hypr/fixes.lua` | keeps apps working: cursor Simp1e-Catppuccin-Mocha (Hyprland and XWayland apps), GTK file dialogs through the portal, no self-maximizing, XWayland drag fix |
 | `hypr/performance.lua` | MangoHud, tearing, direct scanout, VRR, flat mouse, video rules, GameMode for game windows |
-| `hypr/autostart.lua` | polkit agent, swaync, swayosd, clipboard history |
+| `hypr/autostart.lua` | polkit agent, swaync, swayosd, clipboard history, Waybar, wallpaper (`awww-daemon`, then `waypaper --restore` sets the last wallpaper picked in waypaper) |
 | `hypr/keybinds.lua` | all shortcuts (see below) |
 | `hypr/rice.lua` | gaps, 3 px borders, 15 px rounding, border colours, no shadows |
 | `hypr/animations.lua` | animation speed (`tempo`, every speed is `n / tempo`), the border flash fix; the springy animations of the old glass rice are in there too, commented out with `--[[ ]]` |
@@ -102,7 +102,7 @@ Every folder here is a folder in `~/.config` (e.g. `waybar/` → `~/.config/wayb
 | `waybar/` | the bar as three separate pills (left, center, right) with 3 px Surface0 borders: logo (opens rofi), workspace dots, window title, clock, tray, RAM, CPU, volume, network, bluetooth. Inter with JetBrainsMono as fallback for the icons, `tnum` so numbers don't change width |
 | `rofi/` | app launcher with a picture on the left (`~/Pictures/rofi/`), font Inter |
 | `kitty/` | terminal: JetBrainsMono, cursor trail, zsh as shell |
-| `gtk-3.0/`, `gtk-4.0/` | Mocha for GTK apps; `settings.ini` with sharp, grayscale text |
+| `gtk-3.0/`, `gtk-4.0/` | Mocha for GTK apps, Inter in GTK 3 (`gtk.css`, and `gtk-font-name` in `settings.ini` for XWayland apps); `settings.ini` with sharp, grayscale text |
 | `swaync/` | notifications in Mocha, font Inter, 3 px edges |
 | `fontconfig/fonts.conf` | Inter for sans-serif/serif (JetBrainsMono Nerd Font Propo behind it for icons), JetBrainsMono for monospace, and every Regular/Medium of both becomes SemiBold |
 | `starship.toml` | two-line prompt with frame lines and a pill (Arch logo in the accent, path in the darker accent) |
@@ -159,11 +159,13 @@ bash catppuccin-apps.sh undo [apps]    # everything back
 
 | App | What it gets |
 |---|---|
-| Discord (Vencord) | the official Catppuccin Mocha Lavender theme + JetBrainsMono |
-| Steam (Millennium) | own Millennium theme "Catppuccin Mocha Lavender": the normal Steam layout, made from Steam's own stylesheets with the colours swapped, rounder corners, JetBrainsMono. **Run `bash catppuccin-apps.sh steam` again after a Steam update** (Steam renames its classes) |
-| TIDAL (tidal-hifi) | its Catppuccin theme in Lavender, everything on Base like the Waybar, "For you" tiles and player bar in Crust, now playing always on Base, rounded corners |
-| ZapZap (WhatsApp) | the official Catppuccin userstyle for WhatsApp Web |
+| Discord (Vencord) | the official Catppuccin Mocha Lavender theme + Inter (code blocks in JetBrainsMono) |
+| Steam (Millennium) | own Millennium theme "Catppuccin Mocha Lavender": the normal Steam layout, made from Steam's own stylesheets with the colours swapped, rounder corners, Inter. **Run `bash catppuccin-apps.sh steam` again after a Steam update** (Steam renames its classes) |
+| TIDAL (tidal-hifi) | its Catppuccin theme in Lavender, everything on Base like the Waybar, "For you" tiles and player bar in Crust, now playing always on Base, rounded corners, Inter |
+| ZapZap (WhatsApp) | the official Catppuccin userstyle for WhatsApp Web, Inter |
 | Zen | the official Catppuccin Zen theme, Base behind sites that "Zen Internet" makes transparent |
+
+The font for Discord, Steam, TIDAL and ZapZap is set once at the top of `catppuccin-apps.sh` (`UI_FONT="Inter"`, `MONO_FONT` for code in Discord); change it there and run the script again for those apps. Zen follows the system font by itself.
 
 ---
 

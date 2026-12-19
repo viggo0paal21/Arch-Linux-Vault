@@ -83,7 +83,7 @@ PACKAGES=(
     gtk3 gtk4 libadwaita
     adw-gtk-theme                      # GTK 3 theme adw-gtk3-dark (looks like libadwaita), my mocha.css on top
     adwaita-icon-theme
-    breeze breeze-cursors              # mouse cursor breeze_cursors (hypr/fixes.lua)
+    xcursor-simp1e-catpuccin-mocha     # mouse cursor Simp1e-Catppuccin-Mocha (hypr/fixes.lua), from the AUR
     qt6-wayland
     # apps
     nautilus
@@ -196,7 +196,7 @@ for arg in "$@"; do
     esac
 done
 
-CURSOR=breeze_cursors
+CURSOR=Simp1e-Catppuccin-Mocha
 UI_FONT='Inter 11'
 
 # questions are read from the keyboard, even when the script itself comes from curl

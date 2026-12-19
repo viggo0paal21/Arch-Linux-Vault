@@ -7,7 +7,7 @@ decoration:backdrop {
 }
 
 * {
-    font-family: JetBrains Mono Nerd Font;
+    font-family: "Inter", "JetBrainsMono Nerd Font Propo";
 }
 
 @define-color accent @lavender;

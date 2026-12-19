@@ -24,7 +24,8 @@
 #    ZapZap  : https://github.com/catppuccin/userstyles  (whatsapp-web, Mocha/Lavender)
 #    Zen     : https://github.com/catppuccin/zen-browser (themes/Mocha/Lavender)
 #  Extra on top (made for you, not part of the official themes):
-#    Discord + Steam: JetBrainsMono Nerd Font everywhere
+#    Discord, Steam, TIDAL, ZapZap: one font for all text (UI_FONT below, Inter),
+#      code in Discord in MONO_FONT
 #    Steam: rounder corners everywhere (Steam's small radii made bigger, pictures 6 px)
 #    TIDAL: like the Waybar - everything Base, no darker sidebar / top bar,
 #           "For you" tiles and player bar darker (Crust), fields with a Surface0
@@ -57,6 +58,11 @@ STEAM_THEME_NAME="Catppuccin-Mocha-Lavender"
 STEAM_THEME="$HOME/.local/share/Steam/millennium/themes/$STEAM_THEME_NAME"
 ACCENT="b4befe"   # Lavender
 
+# font for all text in Discord, Steam, TIDAL and ZapZap (code blocks in Discord use MONO_FONT).
+# Change it here and run the script again for those apps.
+UI_FONT="Inter"
+MONO_FONT="JetBrainsMono Nerd Font Mono"
+
 TIDAL_DIR="$HOME/.var/app/com.mastermindzh.tidal-hifi/config/tidal-hifi"
 TIDAL_CONF="$TIDAL_DIR/config.json"
 TIDAL_THEME="Catppuccin-Mocha-Lavender.css"
@@ -78,6 +84,8 @@ fail() { printf '  \033[31m✗\033[0m %s\n' "$*"; }
 backup()  { [ -e "$1" ] && [ ! -e "$1$B" ] && cp -a -- "$1" "$1$B"; return 0; }
 restore() { if [ -e "$1$B" ]; then mv -f -- "$1$B" "$1" && ok "zurück: ${1#$HOME/}"; fi; }
 remove()  { if [ -e "$1" ]; then rm -f -- "$1" && ok "entfernt: ${1#$HOME/}"; fi; }
+# puts the fonts into a theme file (the themes below are written with @UI_FONT@ / @MONO_FONT@)
+setfont() { sed -i "s/@UI_FONT@/$UI_FONT/g; s/@MONO_FONT@/$MONO_FONT/g" "$1"; }
 
 # --- these apps rewrite their settings when they quit, so they must be closed --
 # (Zen only has to be restarted afterwards)
@@ -85,7 +93,19 @@ running=""
 want discord && pgrep -x Discord >/dev/null 2>&1 && running="$running Discord"
 want steam   && pgrep -x steam   >/dev/null 2>&1 && running="$running Steam"
 want tidal   && pgrep -f 'com\.mastermindzh\.tidal-hifi|(^|/)tidal-hifi( |$)' >/dev/null 2>&1 && running="$running TIDAL"
-want zapzap  && { pgrep -x zapzap || pgrep -f '(^|/| )zapzap( |$)'; } >/dev/null 2>&1 && running="$running ZapZap"
+# ZapZap is a Python app, so it is also searched in the command lines - but not in this
+# script's own ones (they contain "zapzap" when you name the app)
+zapzap_running() {
+    local p
+    for p in $(pgrep -x zapzap; pgrep -f '(^|/| )zapzap( |$)'); do
+        case "$(tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null)" in
+            *catppuccin-apps*|'') ;;
+            *) return 0 ;;
+        esac
+    done
+    return 1
+}
+want zapzap  && zapzap_running && running="$running ZapZap"
 if [ -n "$running" ]; then
     echo "Bitte zuerst komplett schließen:$running"
     echo "(ZapZap läuft im Tray weiter: Rechtsklick aufs Tray-Icon -> Quit)"
@@ -126,28 +146,29 @@ if [ -f "$VENCORD" ]; then
     mkdir -p "$(dirname "$VENCORD_EXTRA")"
     cat > "$VENCORD_EXTRA" <<'CATPPUCCIN_DISCORD_EXTRA_END'
 /**
- * @name Catppuccin extras (JetBrains)
+ * @name Catppuccin extras (font)
  * @author catppuccin-apps.sh
- * @description JetBrainsMono Nerd Font everywhere, mono font for code. Goes together with Catppuccin Mocha (Online Themes).
+ * @description One font for all text, mono font for code. Goes together with Catppuccin Mocha (Online Themes).
  * @version 1.0
  */
 
-/* --- Font: JetBrainsMono Nerd Font everywhere, mono for code ---------------- */
+/* --- Font: one font for all text, mono for code (set in catppuccin-apps.sh) -- */
 :root, .theme-dark, .theme-light, .visual-refresh {
-  --font-primary: "JetBrainsMono Nerd Font Propo", sans-serif !important;
-  --font-display: "JetBrainsMono Nerd Font Propo", sans-serif !important;
-  --font-headline: "JetBrainsMono Nerd Font Propo", sans-serif !important;
-  --font-code: "JetBrainsMono Nerd Font Mono", monospace !important;
+  --font-primary: "@UI_FONT@", sans-serif !important;
+  --font-display: "@UI_FONT@", sans-serif !important;
+  --font-headline: "@UI_FONT@", sans-serif !important;
+  --font-code: "@MONO_FONT@", monospace !important;
 }
 body, body *:not(code):not(pre):not(code *):not(pre *) {
-  font-family: "JetBrainsMono Nerd Font Propo", sans-serif !important;
+  font-family: "@UI_FONT@", sans-serif !important;
 }
 code, pre, code *, pre * {
-  font-family: "JetBrainsMono Nerd Font Mono", monospace !important;
+  font-family: "@MONO_FONT@", monospace !important;
 }
 CATPPUCCIN_DISCORD_EXTRA_END
+    setfont "$VENCORD_EXTRA"
     backup "$VENCORD"
-    python3 - "$VENCORD" "$DISCORD_URL" "$VENCORD_EXTRA_NAME" <<'PY' && ok "Catppuccin Mocha Lavender (online) + JetBrains (lokales Theme) eingeschaltet"
+    python3 - "$VENCORD" "$DISCORD_URL" "$VENCORD_EXTRA_NAME" <<'PY' && ok "Catppuccin Mocha Lavender (online) + Schrift $UI_FONT (lokales Theme) eingeschaltet"
 import json, sys
 path, url, extra = sys.argv[1], sys.argv[2], sys.argv[3]
 with open(path) as f: d = json.load(f)
@@ -480,21 +501,22 @@ CATPPUCCIN_STEAM_RECOLOR_PY
         mkdir -p -- "$STEAM_THEME"
         { cat <<'CATPPUCCIN_STEAM_THEME_CSS_END'
 /* --- Catppuccin Mocha Lavender (Millennium theme by catppuccin-apps.sh) ------
-   Normal Steam layout. Below: JetBrainsMono Nerd Font,
+   Normal Steam layout. Below: the font from catppuccin-apps.sh,
    then Steam's own colour rules again with Catppuccin Mocha colours
    and rounder corners.
    Generated from your Steam files: after a Steam update run
    "bash catppuccin-apps.sh steam" again. */
 * {
-  font-family: "JetBrainsMono Nerd Font Propo" !important;
+  font-family: "@UI_FONT@" !important;
 }
 CATPPUCCIN_STEAM_THEME_CSS_END
           cat "$gen"; } > "$STEAM_THEME/catppuccin.css"
+        setfont "$STEAM_THEME/catppuccin.css"
         cat > "$STEAM_THEME/skin.json" <<'CATPPUCCIN_STEAM_SKIN_END'
 {
   "name": "Catppuccin Mocha Lavender",
   "author": "catppuccin-apps.sh",
-  "description": "Normal Steam layout in Catppuccin Mocha with the Lavender accent, JetBrainsMono Nerd Font and rounder corners. Made from your own Steam files: after a Steam update run 'bash catppuccin-apps.sh steam' again.",
+  "description": "Normal Steam layout in Catppuccin Mocha with the Lavender accent, one font for all text and rounder corners. Made from your own Steam files: after a Steam update run 'bash catppuccin-apps.sh steam' again.",
   "version": "1.0.0",
   "tags": ["Catppuccin", "Mocha", "Dark"],
   "UseDefaultPatches": false,
@@ -2236,7 +2258,13 @@ body {
   backdrop-filter: none !important;
   box-shadow: inset 0 0 0 2px #313244 !important;
 }
+
+/* --- Font (catppuccin-apps.sh): one font for all text, emoji stay emoji ------ */
+body, body *:not(code):not(pre):not(code *):not(pre *) {
+  font-family: "@UI_FONT@", "Noto Color Emoji", sans-serif !important;
+}
 CATPPUCCIN_TIDAL_CSS_END
+    setfont "$TIDAL_CSS"
     backup "$TIDAL_CONF"
     python3 - "$TIDAL_CONF" "$TIDAL_THEME" <<'PY' && ok "Theme-Datei angelegt und ausgewählt: $TIDAL_THEME"
 import json, sys
@@ -2966,7 +2994,13 @@ if [ -f "$ZAPZAP_CONF" ]; then
     --progress-background-rgb: 108, 112, 134 !important;
   }
 }
+
+/* --- Font (catppuccin-apps.sh): one font for all text, emoji stay emoji ------ */
+body, body *:not(code):not(pre):not(code *):not(pre *) {
+  font-family: "@UI_FONT@", "Noto Color Emoji", sans-serif !important;
+}
 CATPPUCCIN_WHATSAPP_CSS_END
+    setfont "$ZAPZAP_CSS"
     backup "$ZAPZAP_CONF"
     if grep -q '^global\\css\\enabled=' "$ZAPZAP_CONF"; then
         sed -i 's/^global\\css\\enabled=.*/global\\css\\enabled=true/' "$ZAPZAP_CONF"

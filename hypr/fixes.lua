@@ -1,7 +1,8 @@
 -- fixes.lua - keeps apps working (nothing about looks)
 
 -- mouse cursor: without it Hyprland shows its own logo as cursor
-hl.env("XCURSOR_THEME", "breeze_cursors")
+hl.env("XCURSOR_THEME", "Simp1e-Catppuccin-Mocha")
+hl.env("HYPRCURSOR_THEME", "Simp1e-Catppuccin-Mocha")
 hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_SIZE", "24")
 
