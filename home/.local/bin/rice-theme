@@ -32,5 +32,6 @@ pkill -USR2 -x waybar || true          # Waybar reloads its style
 swaync-client -rs >/dev/null || true   # notification centre reloads its CSS
 pkill -USR1 -x kitty || true           # every open kitty reloads its config
 pkill -USR1 -x cava || true            # cava reloads its config
-
+# 4. the apps (Discord, Steam, TIDAL, ZapZap, Zen) get the new colours too; they show them after their next start
+"$HOME/.local/bin/app-themes" >/dev/null 2>&1 || true
 notify-send "rice-theme" "Theme: $theme"

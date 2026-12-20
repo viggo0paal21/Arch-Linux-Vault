@@ -4,7 +4,8 @@
 #
 #  My own setup, built and understood by me (state 20.12.2026):
 #  Catppuccin Mocha with the Lavender accent, everywhere the same colours,
-#  switchable to other themes (Tokyo Night) with Super + T (rice-theme).
+#  switchable to other themes (Tokyo Night, Dracula, Everforest, Moonfly,
+#  Plattenbau) with Super + T (rice-theme); the apps follow (app-themes).
 #  Every program reads its colours from ~/.config/themes/current.
 #  Hyprland (Lua) + Waybar + rofi + kitty + swaync + starship + fastfetch,
 #  GTK 3 (adw-gtk3-dark) and GTK 4 / libadwaita in the theme colours,
@@ -93,7 +94,6 @@ PACKAGES=(
     code                               # Code - OSS, my editor
     python                             # install.sh and catppuccin-apps.sh use it
     imv                                # image viewer (default for JPEG/PNG in mimeapps.list)
-    mpv                                # video player (default for MP4 in mimeapps.list)
     micro                              # terminal editor (default for empty files in mimeapps.list)
     # Neovim with LazyVim (config in nvim/; the first start of nvim downloads LazyVim and the plugins)
     neovim

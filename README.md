@@ -2,12 +2,12 @@
 
 My own Hyprland rice on Arch Linux, built and understood by me line by line.
 **Catppuccin Mocha** with the **Lavender** accent: every program uses the same 19 colour names,
-and the whole look switches to another theme (Tokyo Night) with **Super + T**.
+and the whole look switches to another theme (Tokyo Night, Dracula, Everforest, Moonfly, Plattenbau) with **Super + T**.
 Inter for the bar and apps, JetBrainsMono Nerd Font in the terminal, rounded corners (15 px), 3 px borders.
 
 | | |
 |---|---|
-| **Look** | Catppuccin Mocha, accent Lavender `#b4befe`, everything on Base `#1e1e2e`, edges in Surface0 `#313244`; or Tokyo Night (theme switcher, Super + T) |
+| **Look** | Catppuccin Mocha, accent Lavender `#b4befe`, everything on Base `#1e1e2e`, edges in Surface0 `#313244`; or Tokyo Night, Dracula, Everforest, Moonfly, Plattenbau (theme switcher, Super + T) |
 | **Desktop** | Hyprland (Lua config), Waybar, rofi, swaync, swayosd |
 | **Terminal** | kitty + zsh + starship (pill prompt), fastfetch, btop, cava |
 | **Apps** | GTK 3 + GTK 4 / libadwaita in the theme colours, Neovim (LazyVim); Discord, Steam, TIDAL, ZapZap and Zen via [`catppuccin-apps.sh`](catppuccin-apps.sh) |
@@ -65,6 +65,10 @@ changes (plus one line in `starship.toml`), no config file is edited.
 ~/.config/themes/
 ├── catppuccin-mocha/    the colour files for Catppuccin Mocha
 ├── tokyo-night/         the same files with Tokyo Night colours
+├── dracula/             Dracula
+├── everforest/          Everforest Dark Hard
+├── moonfly/             Moonfly
+├── plattenbau/          my own theme, made from my wallpaper (blue tower block)
 └── current -> catppuccin-mocha    the link every program reads through
 ```
 
@@ -72,9 +76,9 @@ changes (plus one line in `starship.toml`), no config file is edited.
 [`rice-theme`](home/.local/bin/rice-theme) points `current` at the new folder, sets `palette =` in
 `starship.toml` to the same name and tells the running programs to reload (`hyprctl reload`, Waybar
 `SIGUSR2`, `swaync-client -rs`, kitty and cava `SIGUSR1`). rofi and starship pick it up on their next
-start or prompt; btop, GTK apps and Hyprland's own dialogs on their next start. Discord, Steam, TIDAL,
-ZapZap and Zen keep Catppuccin Mocha ([`catppuccin-apps.sh`](catppuccin-apps.sh)), the switcher doesn't
-change them.
+start or prompt; btop, GTK apps and Hyprland's own dialogs on their next start. At the end it runs
+[`app-themes`](home/.local/bin/app-themes), which recolours the Catppuccin themes of Discord, Steam,
+TIDAL, ZapZap and Zen to the new theme; they show it after their next start (see below).
 
 **The 19 colour names** are the same in every theme, so nothing has to say "lavender" or "mauve":
 `bg`, `bg_alt`, `bg_deep`, `surface`, `surface_hi`, `surface_max`, `muted`, `fg_dim`, `fg`, `accent`,
@@ -116,15 +120,15 @@ Every folder here is a folder in `~/.config` (e.g. `waybar/` → `~/.config/wayb
 | `hypr/settings.lua` | keyboard layout, dwindle layout |
 | `hypr/fixes.lua` | keeps apps working: cursor Simp1e-Catppuccin-Mocha (Hyprland and XWayland apps), GTK file dialogs through the portal, no self-maximizing, XWayland drag fix |
 | `hypr/performance.lua` | MangoHud, tearing, direct scanout, VRR, flat mouse, video rules, GameMode for game windows |
-| `hypr/autostart.lua` | polkit agent, swaync, swayosd, clipboard history, Waybar, wallpaper (`awww-daemon`, then `waypaper --restore` sets the last wallpaper picked in waypaper) |
+| `hypr/autostart.lua` | polkit agent, swaync, swayosd, clipboard history, Waybar, wallpaper (`awww-daemon`, then `waypaper --restore` sets the last wallpaper picked in waypaper), `app-themes watch` (the apps follow the theme) |
 | `hypr/keybinds.lua` | all shortcuts (see below) |
 | `hypr/rice.lua` | gaps, 3 px borders, 15 px rounding, border colours, no shadows |
 | `hypr/animations.lua` | animation speed (`tempo`, every speed is `n / tempo`), the border flash fix; the springy animations of the old glass rice are in there too, commented out with `--[[ ]]` |
 | `hypr/scripts/` | `focus.lua` (move focus without the cursor flashing up), `float.lua` (Super + V) |
 | `hypr/hyprtoolkit.conf` | Hyprland's own dialogs (screen share picker etc.) in the theme colours, font Inter |
-| `waybar/` | the bar as three separate pills (left, center, right) with 3 px Surface0 borders: logo (opens rofi), workspace dots, window title, clock with weekday and date (`Sat 19.12.  23:43`), tray, RAM, CPU, volume, network, bluetooth. Inter with JetBrainsMono as fallback for the icons, `tnum` so numbers don't change width |
-| `rofi/` | app launcher with a picture on the left (`~/Pictures/rofi/`), font Inter |
-| `themes/` | the colour themes (`catppuccin-mocha/`, `tokyo-night/`) and the link `current` (see Colours) |
+| `waybar/` | the bar as three separate pills (left, center, right) with 3 px Surface0 borders: logo (opens rofi), workspace numbers, window title, clock with weekday and date (`Sat 19.12.  23:43`), tray, RAM, CPU, volume, network, bluetooth. Inter with JetBrainsMono as fallback for the icons, `tnum` so numbers don't change width |
+| `rofi/` | app launcher (500 px wide), font Inter |
+| `themes/` | the colour themes (`catppuccin-mocha/`, `tokyo-night/`, `dracula/`, `everforest/`, `moonfly/`, `plattenbau/`) and the link `current` (see Colours) |
 | `kitty/` | terminal: JetBrainsMono, cursor trail, zsh as shell, colours from `themes/current/kitty.conf` |
 | `gtk-3.0/`, `gtk-4.0/` | theme colours for GTK apps, Inter in GTK 3 (`gtk.css`, and `gtk-font-name` in `settings.ini` for XWayland apps); `settings.ini` with sharp, grayscale text |
 | `swaync/` | notifications in the theme colours, font Inter, 3 px edges |
@@ -138,7 +142,7 @@ Every folder here is a folder in `~/.config` (e.g. `waybar/` → `~/.config/wayb
 | `mimeapps.list` | default apps |
 | `xdg-desktop-portal/`, `environment.d/`, `systemd/`, `vibrantLinux/` | small system helpers |
 | `home/.zshrc` | zsh: history, completion, eza, starship, `ff` |
-| `home/.local/bin/` | `rice-theme` (switch the colour theme, Super + T), `check-direct-scanout` (Super + Home), `lll-check` (is the low latency layer active in a game?) |
+| `home/.local/bin/` | `rice-theme` (switch the colour theme, Super + T), `app-themes` (the apps follow the theme), `check-direct-scanout` (Super + Home), `lll-check` (is the low latency layer active in a game?) |
 | `home/.local/share/applications/zen.desktop` | Zen through XWayland |
 | `system/` | SDDM login theme `rice`, sysctl, earlyoom, zram, GPU full speed services |
 | [`catppuccin-apps.sh`](catppuccin-apps.sh) | Catppuccin for Discord, Steam, TIDAL, ZapZap and Zen (see below) |
@@ -191,6 +195,19 @@ bash catppuccin-apps.sh undo [apps]    # everything back
 | Zen | the official Catppuccin Zen theme, Base behind sites that "Zen Internet" makes transparent |
 
 The font for Discord, Steam, TIDAL and ZapZap is set once at the top of `catppuccin-apps.sh` (`UI_FONT="Inter"`, `MONO_FONT` for code in Discord); change it there and run the script again for those apps. Zen follows the system font by itself.
+
+**The apps follow the theme switcher:** [`app-themes`](home/.local/bin/app-themes) only reads
+`~/.config/themes/current/colors.css` and swaps the Mocha colours in the app themes above for the
+active theme's colours (it keeps the original Mocha files in `~/.local/share/app-themes/templates`).
+`rice-theme` runs it after every switch, and `hypr/autostart.lua` starts `app-themes watch`, which
+does the same when `current` changes. Running apps show the new colours after their next start.
+Discord gets a local Vencord theme for this (close Discord before the first run).
+
+```bash
+app-themes            # recolour the apps to the active theme once
+app-themes status     # which apps were found, which theme they have
+app-themes undo       # back to the plain Catppuccin Mocha files
+```
 
 ---
 

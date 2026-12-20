@@ -22,6 +22,12 @@ hl.config({
 		shadow = {
 			enabled = false,
 		},
+
+		blur = {
+			enabled = false,
+			size = 4,
+			passes = 4,
+		}
 	},
 })
 

@@ -13,24 +13,14 @@ configuration {
 }
 
 window {
-    width: 900px;
+    width: 500px;
     background-color: @bg;
     border: 3px;
     border-color: @surface;
     border-radius: 15px;
 }
 
-mainbox {
-    orientation: horizontal;
-    children: [ "imagebox", "listbox" ];
-}
 
-imagebox {
-    expand: false;
-    width: 350px;
-    background-image: url("~/Pictures/rofi/Pasted image.png", height);
-    border-radius: 10px;
-}
 
 listbox {
     padding: 20px;
