@@ -1,6 +1,6 @@
-local colors = require("themes.mocha")
+local colors = dofile(os.getenv("HOME") .. "/.config/themes/current/colors.lua")
 
-local accent = colors.lavender
+local accent = colors.accent
 
 hl.config({
 	general = {
@@ -11,7 +11,7 @@ hl.config({
 
 		col = {
 			active_border = accent,
-			inactive_border = colors.surface0,
+			inactive_border = colors.surface,
 		},
 	},
 
@@ -25,5 +25,5 @@ hl.config({
 	},
 })
 
-hl.window_rule({ match = { float = false, workspace = "w[tv1]" }, border_color = colors.surface0 })
-hl.window_rule({ match = { float = false, workspace = "f[1]" }, border_color = colors.surface0 })
+hl.window_rule({ match = { float = false, workspace = "w[tv1]" }, border_color = colors.surface })
+hl.window_rule({ match = { float = false, workspace = "f[1]" }, border_color = colors.surface })

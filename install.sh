@@ -2,11 +2,13 @@
 # ==========================================================================
 #  install.sh - puts MY OWN rice from this vault onto an Arch Linux PC
 #
-#  My own setup, built and understood by me (state 19.12.2026):
-#  Catppuccin Mocha with the Lavender accent, everywhere the same colours.
+#  My own setup, built and understood by me (state 20.12.2026):
+#  Catppuccin Mocha with the Lavender accent, everywhere the same colours,
+#  switchable to other themes (Tokyo Night) with Super + T (rice-theme).
+#  Every program reads its colours from ~/.config/themes/current.
 #  Hyprland (Lua) + Waybar + rofi + kitty + swaync + starship + fastfetch,
-#  GTK 3 (adw-gtk3-dark) and GTK 4 / libadwaita with my own mocha.css,
-#  Neovim with LazyVim, cava + btop in Catppuccin,
+#  GTK 3 (adw-gtk3-dark) and GTK 4 / libadwaita in the theme colours,
+#  Neovim with LazyVim, cava + btop in the theme colours,
 #  Inter for the bar and apps, JetBrainsMono Nerd Font in the terminal,
 #  both in SemiBold (fontconfig/fonts.conf).
 #  The old looks (glass/flat with matugen) are in the git branch old-glass-flat,
@@ -69,19 +71,20 @@ PACKAGES=(
     swayosd                            # volume pop-up for the volume keys
     # bar, launcher, notifications, terminal
     waybar rofi swaync kitty
+    libnotify                          # notify-send: rice-theme says which theme is on
     blueman bluez bluez-utils          # bluetooth
     adw-bluetooth                      # Bluetooth window (libadwaita), click on the Waybar bluetooth module
     nm-wifi-gui                        # Wi-Fi GUI (libadwaita), click on the Waybar network module
     awww waypaper                      # wallpaper daemon + picker
     # terminal
     fastfetch starship
-    btop cava                          # system monitor + audio visualizer, both in Catppuccin (btop/, cava/)
+    btop cava                          # system monitor + audio visualizer, both in the theme colours (btop/, cava/)
     # fonts: Inter for the bar, rofi, notifications and GTK apps, JetBrainsMono Nerd Font for
     # the terminal and as icon fallback (both made SemiBold by fontconfig/fonts.conf), Noto as fallback
     fontconfig noto-fonts inter-font ttf-jetbrains-mono-nerd
     # GTK and Qt look
     gtk3 gtk4 libadwaita
-    adw-gtk-theme                      # GTK 3 theme adw-gtk3-dark (looks like libadwaita), my mocha.css on top
+    adw-gtk-theme                      # GTK 3 theme adw-gtk3-dark (looks like libadwaita), my theme colours on top
     adwaita-icon-theme
     xcursor-simp1e-catpuccin-mocha     # mouse cursor Simp1e-Catppuccin-Mocha (hypr/fixes.lua), from the AUR
     qt6-wayland
@@ -975,6 +978,22 @@ while IFS= read -r -d '' f; do
     put_file "$f" "$HOME/${f#"$VAULT"/home/}"
 done < <(find "$VAULT/home" -type f -print0)
 
+# theme switcher (rice-theme, Super + T): every program reads its colours through the link
+# ~/.config/themes/current, btop and cava through their own link to it. The loops above copy
+# only real files, not links, so the links are made here. A theme already picked here stays.
+THEMES_DIR="$HOME/.config/themes"
+THEME="$(basename "$(readlink "$THEMES_DIR/current" 2>/dev/null)")"
+if [ -z "$THEME" ] || [ ! -d "$THEMES_DIR/$THEME" ]; then
+    THEME=catppuccin-mocha
+fi
+ln -sfn "$THEME" "$THEMES_DIR/current"
+mkdir -p "$HOME/.config/btop/themes" "$HOME/.config/cava/themes"
+ln -sfn ../../themes/current/btop.theme "$HOME/.config/btop/themes/current.theme"
+ln -sfn ../../themes/current/cava "$HOME/.config/cava/themes/current"
+# starship can't load other files: its palette line has to name the same theme
+sed -i "s/^palette = .*/palette = \"$THEME\"/" "$HOME/.config/starship.toml"
+info "colour theme: $THEME (switch with Super + T, or: rice-theme <name>)"
+
 info "$COPIED files copied, $BACKED_UP old versions backed up"
 
 # ---- 4. fit to this PC ---------------------------------------------------
@@ -1090,7 +1109,7 @@ if command -v xdg-mime >/dev/null; then
     xdg-mime default org.gnome.Nautilus.desktop inode/directory && info "Nautilus is the default file manager"
 fi
 if command -v gsettings >/dev/null; then
-    # Wayland GTK apps read theme, cursor and font from here (my mocha.css is in gtk-3.0/ and gtk-4.0/)
+    # Wayland GTK apps read theme, cursor and font from here (my colours are in gtk-3.0/ and gtk-4.0/)
     gsettings set org.gnome.desktop.interface gtk-theme 'adw-gtk3-dark' 2>/dev/null \
         && gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark' 2>/dev/null \
         && gsettings set org.gnome.desktop.interface cursor-theme "$CURSOR" 2>/dev/null \

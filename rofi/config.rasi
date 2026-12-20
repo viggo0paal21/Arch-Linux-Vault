@@ -4,20 +4,19 @@ configuration {
     font: "Inter, JetBrainsMono Nerd Font Propo 12";
 }
 
-@import "mocha.rasi"
+@import "~/.config/themes/current/colors.rasi"
 
 * {
-    accent: @lavender;
 
     background-color: transparent;
-    text-color: @text;
+    text-color: @fg;
 }
 
 window {
     width: 900px;
-    background-color: @base;
+    background-color: @bg;
     border: 3px;
-    border-color: @surface0;
+    border-color: @surface;
     border-radius: 15px;
 }
 
@@ -41,15 +40,15 @@ listbox {
 
 inputbar {
     padding: 10px;
-    background-color: @surface0;
+    background-color: @surface;
     children: ["entry" ];
     border-radius: 15px;
 }
 
 entry {
     placeholder: "Search 󰣇";
-    text-color: @text;
-    placeholder-color: @overlay0;
+    text-color: @fg;
+    placeholder-color: @muted;
     cursor-color: @accent;
 }
 
@@ -68,12 +67,12 @@ element {
 element normal.normal,
 element alternate.normal {
     background-color: transparent;
-    text-color: @text;
+    text-color: @fg;
 }
 
 element selected.normal {
     background-color: @accent;
-    text-color: @crust;
+    text-color: @bg-deep;
 }
 
 element-icon {
@@ -86,6 +85,6 @@ element-text {
 
 scrollbar {
     handle-color: @accent;
-    background-color: @transparent;
+    background-color: transparent;
     handle-width: 4px;
 }

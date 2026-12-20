@@ -1,15 +1,16 @@
 # Arch-Linux-Vault
 
 My own Hyprland rice on Arch Linux, built and understood by me line by line.
-**Catppuccin Mocha** with the **Lavender** accent: every program uses the same 26 colours,
+**Catppuccin Mocha** with the **Lavender** accent: every program uses the same 19 colour names,
+and the whole look switches to another theme (Tokyo Night) with **Super + T**.
 Inter for the bar and apps, JetBrainsMono Nerd Font in the terminal, rounded corners (15 px), 3 px borders.
 
 | | |
 |---|---|
-| **Look** | Catppuccin Mocha, accent Lavender `#b4befe`, everything on Base `#1e1e2e`, edges in Surface0 `#313244` |
+| **Look** | Catppuccin Mocha, accent Lavender `#b4befe`, everything on Base `#1e1e2e`, edges in Surface0 `#313244`; or Tokyo Night (theme switcher, Super + T) |
 | **Desktop** | Hyprland (Lua config), Waybar, rofi, swaync, swayosd |
 | **Terminal** | kitty + zsh + starship (pill prompt), fastfetch, btop, cava |
-| **Apps** | GTK 3 + GTK 4 / libadwaita in Mocha, Neovim (LazyVim); Discord, Steam, TIDAL, ZapZap and Zen via [`catppuccin-apps.sh`](catppuccin-apps.sh) |
+| **Apps** | GTK 3 + GTK 4 / libadwaita in the theme colours, Neovim (LazyVim); Discord, Steam, TIDAL, ZapZap and Zen via [`catppuccin-apps.sh`](catppuccin-apps.sh) |
 | **Font** | Inter for the bar, rofi, notifications and GTK apps, JetBrainsMono Nerd Font for the terminal and code; [`fontconfig/fonts.conf`](fontconfig/fonts.conf) turns Regular and Medium into SemiBold for both |
 | **Gaming** | MangoHud FPS limit, G-Sync/VRR, direct scanout, tearing, low latency Vulkan layer, GameMode |
 
@@ -54,24 +55,47 @@ Never touched: fstab, boot/kernel settings, hostname, users, network/DNS/VPN/fir
 
 ---
 
-## Colours
+## Colours and the theme switcher
 
-The official [Catppuccin Mocha](https://catppuccin.com/palette) palette. Every program has its **own
-theme file with all 26 colours in the official order**, and its main file only picks names from it.
-The accent is set once per program (`accent = lavender`), so changing it means one line each:
+All colours live in [`themes/`](themes/), one folder per theme. Every program reads them through the
+link `~/.config/themes/current`, which points at one of these folders. To switch, only that link
+changes (plus one line in `starship.toml`), no config file is edited.
 
-| Program | Theme file | Accent set in |
-|---|---|---|
-| Hyprland | `hypr/themes/mocha.lua` | `hypr/rice.lua` (`local accent = colors.lavender`) |
-| hyprtoolkit (Hyprland's own dialogs) | `hypr/themes/mocha.conf` | `hypr/hyprtoolkit.conf` (`$accent = $lavender`) |
-| Waybar | `waybar/themes/mocha.css` | `waybar/style.css` |
-| rofi | `rofi/mocha.rasi` | `rofi/config.rasi` (`accent: @lavender`) |
-| GTK 3 (also Waybar's menus and the file dialogs) | `gtk-3.0/mocha.css` | `gtk-3.0/gtk.css` (`@define-color accent @lavender`) |
-| GTK 4 / libadwaita | `gtk-4.0/mocha.css` | `gtk-4.0/gtk.css` |
-| kitty | `kitty/current-theme.conf` (official Catppuccin kitty theme) | |
-| starship | palette inside `starship.toml` | `accent` (+ `accent_dark` for the path half of the pill) |
-| btop | `btop/themes/catppuccin_mocha.theme` (official) | `btop/btop.conf` |
-| cava | `cava/config` (`[color]`) | `foreground = '#b4befe'` (the bars in Lavender) |
+```
+~/.config/themes/
+├── catppuccin-mocha/    the colour files for Catppuccin Mocha
+├── tokyo-night/         the same files with Tokyo Night colours
+└── current -> catppuccin-mocha    the link every program reads through
+```
+
+**Switching:** Super + T opens a rofi list of the theme folders, or run `rice-theme tokyo-night`.
+[`rice-theme`](home/.local/bin/rice-theme) points `current` at the new folder, sets `palette =` in
+`starship.toml` to the same name and tells the running programs to reload (`hyprctl reload`, Waybar
+`SIGUSR2`, `swaync-client -rs`, kitty and cava `SIGUSR1`). rofi and starship pick it up on their next
+start or prompt; btop, GTK apps and Hyprland's own dialogs on their next start. Discord, Steam, TIDAL,
+ZapZap and Zen keep Catppuccin Mocha ([`catppuccin-apps.sh`](catppuccin-apps.sh)), the switcher doesn't
+change them.
+
+**The 19 colour names** are the same in every theme, so nothing has to say "lavender" or "mauve":
+`bg`, `bg_alt`, `bg_deep`, `surface`, `surface_hi`, `surface_max`, `muted`, `fg_dim`, `fg`, `accent`,
+`accent_dark`, `red`, `orange`, `yellow`, `green`, `cyan`, `blue`, `purple`, `pink`
+(in rofi with `-` instead of `_`, rofi doesn't allow `_` in names).
+
+| File in a theme folder | Read by |
+|---|---|
+| `colors.css` (`@define-color`) | `waybar/style.css`, `gtk-3.0/gtk.css`, `gtk-4.0/gtk.css`, `swaync/style.css` |
+| `colors-vars.css` (`--bg` etc.) | `gtk-4.0/gtk.css` (libadwaita's CSS variables) |
+| `colors.rasi` | `rofi/config.rasi` |
+| `colors.lua` | `hypr/rice.lua` (borders; loaded with `dofile`, so `hyprctl reload` reads it fresh) |
+| `colors.conf` | `hypr/hyprtoolkit.conf` (Hyprland's own dialogs) |
+| `kitty.conf` (official theme file) | `kitty/kitty.conf` (`include ../themes/current/kitty.conf`) |
+| `btop.theme` (official theme file) | btop, through the link `btop/themes/current.theme` (`color_theme = "current"`) |
+| `cava` | cava, through the link `cava/themes/current` (`theme = 'current'`) |
+| | starship: one `[palettes.<theme>]` block per theme inside `starship.toml` |
+
+**Adding a theme:** copy a theme folder, change the colour values in it, put the theme's official
+kitty and btop files in, and add a `[palettes.<folder name>]` block to `starship.toml`. The folder
+name is the theme's name in the menu.
 
 **Hyprland borders:** the active window gets the accent, inactive ones Surface0. A window alone on
 its workspace (or maximized) always has the Surface0 border, also while it has the focus
@@ -97,24 +121,24 @@ Every folder here is a folder in `~/.config` (e.g. `waybar/` → `~/.config/wayb
 | `hypr/rice.lua` | gaps, 3 px borders, 15 px rounding, border colours, no shadows |
 | `hypr/animations.lua` | animation speed (`tempo`, every speed is `n / tempo`), the border flash fix; the springy animations of the old glass rice are in there too, commented out with `--[[ ]]` |
 | `hypr/scripts/` | `focus.lua` (move focus without the cursor flashing up), `float.lua` (Super + V) |
-| `hypr/themes/` | Catppuccin Mocha for Hyprland (`mocha.lua`) and hyprtoolkit (`mocha.conf`) |
-| `hypr/hyprtoolkit.conf` | Hyprland's own dialogs (screen share picker etc.) in Mocha, font Inter |
+| `hypr/hyprtoolkit.conf` | Hyprland's own dialogs (screen share picker etc.) in the theme colours, font Inter |
 | `waybar/` | the bar as three separate pills (left, center, right) with 3 px Surface0 borders: logo (opens rofi), workspace dots, window title, clock with weekday and date (`Sat 19.12.  23:43`), tray, RAM, CPU, volume, network, bluetooth. Inter with JetBrainsMono as fallback for the icons, `tnum` so numbers don't change width |
 | `rofi/` | app launcher with a picture on the left (`~/Pictures/rofi/`), font Inter |
-| `kitty/` | terminal: JetBrainsMono, cursor trail, zsh as shell |
-| `gtk-3.0/`, `gtk-4.0/` | Mocha for GTK apps, Inter in GTK 3 (`gtk.css`, and `gtk-font-name` in `settings.ini` for XWayland apps); `settings.ini` with sharp, grayscale text |
-| `swaync/` | notifications in Mocha, font Inter, 3 px edges |
+| `themes/` | the colour themes (`catppuccin-mocha/`, `tokyo-night/`) and the link `current` (see Colours) |
+| `kitty/` | terminal: JetBrainsMono, cursor trail, zsh as shell, colours from `themes/current/kitty.conf` |
+| `gtk-3.0/`, `gtk-4.0/` | theme colours for GTK apps, Inter in GTK 3 (`gtk.css`, and `gtk-font-name` in `settings.ini` for XWayland apps); `settings.ini` with sharp, grayscale text |
+| `swaync/` | notifications in the theme colours, font Inter, 3 px edges |
 | `fontconfig/fonts.conf` | Inter for sans-serif/serif (JetBrainsMono Nerd Font Propo behind it for icons), JetBrainsMono for monospace, and every Regular/Medium of both becomes SemiBold |
 | `starship.toml` | two-line prompt with frame lines and a pill (Arch logo in the accent, path in the darker accent) |
 | `fastfetch/` | `ff.jsonc`: the small fastfetch (`ff`), `config.jsonc`: the big one (Arch logo, tree with icons for OS, WM and hardware) |
-| `btop/`, `cava/` | in Catppuccin Mocha (cava bars in Lavender) |
+| `btop/`, `cava/` | in the theme colours (cava bars in the accent) |
 | `nvim/` | Neovim with LazyVim (always in insert mode in files, Ctrl+S saves, Ctrl+Q quits) |
 | `MangoHud/` | FPS limit 162 (170 Hz), vsync, per game settings |
 | `dxvk.conf` | DX9/10/11 games: 1 frame latency |
 | `mimeapps.list` | default apps |
 | `xdg-desktop-portal/`, `environment.d/`, `systemd/`, `vibrantLinux/` | small system helpers |
 | `home/.zshrc` | zsh: history, completion, eza, starship, `ff` |
-| `home/.local/bin/` | `check-direct-scanout` (Super + Home), `lll-check` (is the low latency layer active in a game?) |
+| `home/.local/bin/` | `rice-theme` (switch the colour theme, Super + T), `check-direct-scanout` (Super + Home), `lll-check` (is the low latency layer active in a game?) |
 | `home/.local/share/applications/zen.desktop` | Zen through XWayland |
 | `system/` | SDDM login theme `rice`, sysctl, earlyoom, zram, GPU full speed services |
 | [`catppuccin-apps.sh`](catppuccin-apps.sh) | Catppuccin for Discord, Steam, TIDAL, ZapZap and Zen (see below) |
@@ -132,6 +156,7 @@ Every folder here is a folder in `~/.config` (e.g. `waybar/` → `~/.config/wayb
 | Super + L | lock (hyprlock) |
 | Super + Shift + V | clipboard history |
 | Super + Shift + S / Print | screenshot of an area / the whole screen → `~/Pictures/Screenshots` + clipboard |
+| Super + T | switch the colour theme (rofi list) |
 | Super + Home | is direct scanout active? |
 | Super + C / Super + Shift + C | close / kill window |
 | Super + F / Super + Shift + F | fullscreen / maximize |

@@ -1,4 +1,4 @@
-@import "themes/mocha.css";
+@import "../themes/current/colors.css";
 
 * {
 
@@ -14,24 +14,24 @@ window#waybar {
 window#waybar > box {
     background-color: transparent;
     border-radius: 15px;
-    border: 0px solid @surface0;
+    border: 0px solid @surface;
 }
 
 .modules-right {
     margin-right: 0px;
-    background-color: @base;
-    border: 3px solid @surface0;
+    background-color: @bg;
+    border: 3px solid @surface;
 }
 
 .modules-center {
-    background-color: @base;
-    border: 3px solid @surface0;
+    background-color: @bg;
+    border: 3px solid @surface;
   }
 
 .modules-left {
     margin-left: 0px;
-    background-color: @base;
-    border: 3px solid @surface0;
+    background-color: @bg;
+    border: 3px solid @surface;
 }
 
 
@@ -39,12 +39,12 @@ window#waybar > box {
 
 
 #custom-logo {
-    color: @text;
+    color: @fg;
     font-size: 19px;
 }
 
 #workspaces button {
-    color: @surface2;
+    color: @surface_max;
     background: transparent;
     background-image: none;
     border: none;
@@ -54,43 +54,43 @@ window#waybar > box {
     transition: none;
 }
 #workspaces button.active {
-    color: @lavender;
+    color: @accent;
 }
 
 #workspaces button:hover {
-    background: alpha(@mauve, 0.15);
+    background: alpha(@purple, 0.15);
     background-image: none;
     box-shadow: none;
     border: none;
-    color: @text;
+    color: @fg;
 }
 
 #window {
-    color: @text;
+    color: @fg;
 }
 
 #pulseaudio {
-    color: @text;
+    color: @fg;
 }
 
 #clock {
-    color: @text;
+    color: @fg;
 }
 
 #memory {
-    color: @text;
+    color: @fg;
 }
 
 #cpu {
-    color: @text;
+    color: @fg;
 }
 
 #network {
-    color: @text;
+    color: @fg;
 }
 
 #bluetooth {
-    color: @text;
+    color: @fg;
 }
 
 
@@ -116,27 +116,27 @@ window#waybar > box {
 
 
 tooltip {
-    background: @base;
-    border: 3px solid @surface0;
+    background: @bg;
+    border: 3px solid @surface;
     border-radius: 15px; 
 }
 
 tooltip label {
-    color: @text;
+    color: @fg;
 }
 
 menu {
-    background: @base;
-    border: 3px solid @surface1;
+    background: @bg;
+    border: 3px solid @surface_hi;
     padding: 4px 0;
 }
 
 menuitem {
-    color: @text;
+    color: @fg;
     padding: 4px 10px;
 }
 
 menuitem:hover {
-    background: @surface0;
+    background: @surface;
 }
 

@@ -1,40 +1,40 @@
-@import url("mocha.css");
+@import url("../themes/current/colors.css");
+@import url("../themes/current/colors-vars.css");
 
 /* older apps still use the old colour names */
-@define-color window_bg_color #1e1e2e;
-@define-color view_bg_color #1e1e2e;
-@define-color headerbar_bg_color #181825;
-@define-color sidebar_bg_color #181825;
-@define-color card_bg_color #313244;
-@define-color popover_bg_color #313244;
-@define-color dialog_bg_color #1e1e2e;
+@define-color window_bg_color @bg;
+@define-color view_bg_color @bg;
+@define-color headerbar_bg_color @bg_alt;
+@define-color sidebar_bg_color @bg_alt;
+@define-color card_bg_color @surface;
+@define-color popover_bg_color @surface;
+@define-color dialog_bg_color @bg;
 
 
 
 
 
 :root {
-  --ctp-accent: var(--ctp-lavender);
 
-  --window-bg-color: var(--ctp-base);
-  --window-fg-color: var(--ctp-text);
-  --view-bg-color: var(--ctp-base);
-  --view-fg-color: var(--ctp-text);
-  --headerbar-bg-color: var(--ctp-mantle);
-  --headerbar-fg-color: var(--ctp-text);
-  --headerbar-backdrop-color: var(--ctp-mantle);
-  --sidebar-bg-color: var(--ctp-mantle);
-  --sidebar-backdrop-color: var(--ctp-mantle);
-  --secondary-sidebar-bg-color: var(--ctp-mantle);
-  --secondary-sidebar-fg-color: var(--ctp-text);
-  --secondary-sidebar-backdrop-color: var(--ctp-mantle);
-  --card-bg-color: var(--ctp-surface0);
-  --card-fg-color: var(--ctp-text);
-  --popover-bg-color: var(--ctp-surface0);
-  --popover-fg-color: var(--ctp-text);
-  --dialog-bg-color: var(--ctp-base);
-  --dialog-fg-color: var(--ctp-text);
-  --accent-bg-color: var(--ctp-accent);
-  --accent-fg-color: var(--ctp-crust);
-  --accent-color: var(--ctp-accent);
+  --window-bg-color: var(--bg);
+  --window-fg-color: var(--fg);
+  --view-bg-color: var(--bg);
+  --view-fg-color: var(--fg);
+  --headerbar-bg-color: var(--bg_alt);
+  --headerbar-fg-color: var(--fg);
+  --headerbar-backdrop-color: var(--bg_alt);
+  --sidebar-bg-color: var(--bg_alt);
+  --sidebar-backdrop-color: var(--bg_alt);
+  --secondary-sidebar-bg-color: var(--bg_alt);
+  --secondary-sidebar-fg-color: var(--fg);
+  --secondary-sidebar-backdrop-color: var(--bg_alt);
+  --card-bg-color: var(--surface);
+  --card-fg-color: var(--fg);
+  --popover-bg-color: var(--surface);
+  --popover-fg-color: var(--fg);
+  --dialog-bg-color: var(--bg);
+  --dialog-fg-color: var(--fg);
+  --accent-bg-color: var(--accent);
+  --accent-fg-color: var(--bg_deep);
+  --accent-color: var(--accent);
 }

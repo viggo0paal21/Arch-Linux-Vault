@@ -1,4 +1,4 @@
-@import url("mocha.css");
+@import url("../themes/current/colors.css");
 
 decoration,
 decoration:backdrop {
@@ -10,24 +10,24 @@ decoration:backdrop {
     font-family: "Inter", "JetBrainsMono Nerd Font Propo";
 }
 
-@define-color accent @lavender;
 
-@define-color window_bg_color @base;
-@define-color window_fg_color @text;
-@define-color view_bg_color @base;
-@define-color view_fg_color @text;
-@define-color headerbar_bg_color @mantle;
-@define-color headerbar_fg_color @text;
-@define-color headerbar_backdrop_color @mantle;
-@define-color sidebar_bg_color @mantle;
-@define-color sidebar_fg_color @text;
-@define-color sidebar_backdrop_color @mantle;
-@define-color card_bg_color @surface0;
-@define-color card_fg_color @text;
-@define-color popover_bg_color @surface0;
-@define-color popover_fg_color @text;
-@define-color dialog_bg_color @base;
-@define-color dialog_fg_color @text;
+
+@define-color window_bg_color @bg;
+@define-color window_fg_color @fg;
+@define-color view_bg_color @bg;
+@define-color view_fg_color @fg;
+@define-color headerbar_bg_color @bg_alt;
+@define-color headerbar_fg_color @fg;
+@define-color headerbar_backdrop_color @bg_alt;
+@define-color sidebar_bg_color @bg_alt;
+@define-color sidebar_fg_color @fg;
+@define-color sidebar_backdrop_color @bg_alt;
+@define-color card_bg_color @surface;
+@define-color card_fg_color @fg;
+@define-color popover_bg_color @surface;
+@define-color popover_fg_color @fg;
+@define-color dialog_bg_color @bg;
+@define-color dialog_fg_color @fg;
 @define-color accent_bg_color @accent;
-@define-color accent_fg_color @crust;
+@define-color accent_fg_color @bg_deep;
 @define-color accent_color @accent;
