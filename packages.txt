@@ -2,9 +2,8 @@
 # Not in here, because they depend on the PC: kernel, microcode and graphics driver
 # (mine: linux linux-lts intel-ucode nvidia-open nvidia-open-lts nvidia-utils lib32-nvidia-utils egl-wayland)
 
-# Hyprland and what misc.lua uses
-hyprland xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
-hyprpolkitagent hyprlock swayosd playerctl
+# Hyprland
+hyprland xdg-desktop-portal-hyprland
 grim slurp wl-clipboard cliphist
 breeze-cursors qt6ct
 

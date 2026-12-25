@@ -50,7 +50,6 @@ Replaced files are moved to `~/.vault-backup/<date>/`. Options: `--yes` (no ques
 | Keys | Does |
 |---|---|
 | Super + Q / R / E | kitty / rofi / Nautilus |
-| Super + L | lock (hyprlock) |
 | Super + Shift + V | clipboard history |
 | Super + Shift + S / Print | screenshot of an area / of everything, saved in `~/Pictures/Screenshots` and copied |
 | Super + Home | is direct scanout active? |
