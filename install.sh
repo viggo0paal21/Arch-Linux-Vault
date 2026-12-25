@@ -7,7 +7,8 @@
 #     /home/viggo in them becomes your home folder. misc.lua gets your monitors
 #     and your keyboard layout, MangoHud the FPS limit for your refresh rate
 #  3. system (sudo): MangoHud + low latency lines in /etc/environment, the low
-#     latency Vulkan layer, graphics card always at full speed, zsh, bluetooth
+#     latency Vulkan layer, graphics card always at full speed, zsh, bluetooth,
+#     stars while typing the sudo password
 #  4. asks which rice you want (repo hyprland-rices) and installs it
 #
 #  Every file that gets replaced is moved to ~/.vault-backup/<date>/ first.
@@ -38,7 +39,8 @@ ENV_LINES=(
     "LOW_LATENCY_LAYER_MODE=drain"       # wait until the GPU finished the last frame (like Reflex); fits G-Sync
     "VKD3D_SWAPCHAIN_LATENCY_FRAMES=1"   # DX12 games (Proton): 1 frame queued instead of 3
     "DXVK_CONFIG_FILE=__HOME__/.config/dxvk.conf"   # DX9/10/11 games (Proton): maxFrameLatency 1 (dxvk.conf)
-)
+    "PROTON_ENABLE_WAYLAND=1"            # GE-Proton games run on Wayland, not XWayland (Valve's Proton ignores it)
+)                                        # off for one game, in its launch options: PROTON_ENABLE_WAYLAND=0 %command%
 # Only with an NVIDIA card:
 ENV_LINES_NVIDIA=(
     "__GL_SYNC_TO_VBLANK=1"              # OpenGL vsync (with G-Sync below the FPS limit = no tearing)
@@ -65,7 +67,7 @@ for arg in "$@"; do
     case "$arg" in
         --yes|-y)      ASSUME_YES=1 ;;
         --no-packages) DO_PACKAGES=0 ;;
-        -h|--help)     sed -n '3,22p' "$SCRIPT" | sed 's/^#  \{0,1\}//; s/^#$//'; exit 0 ;;
+        -h|--help)     sed -n '3,21p' "$SCRIPT" | sed 's/^#  \{0,1\}//; s/^#$//'; exit 0 ;;
         *)             echo "unknown option: $arg (see --help)"; exit 1 ;;
     esac
 done
@@ -145,6 +147,15 @@ env_line() {           # env_line KEY=value
     if [ -s "$ENV_FILE" ] && [ -n "$(tail -c1 "$ENV_FILE")" ]; then echo | sudo tee -a "$ENV_FILE" >/dev/null; fi
     printf '%s\n' "$1" | sudo tee -a "$ENV_FILE" >/dev/null
     info "$ENV_FILE: added $1"
+}
+
+# stars while typing the sudo password. A broken file there would lock sudo, so it is checked first
+fit_sudo_stars() {
+    local f=etc/sudoers.d/10-pwfeedback
+    sudo visudo -cf "$VAULT/system/$f" >/dev/null 2>&1 || { warn "$f is not valid, skipped"; return 0; }
+    if sudo cmp -s "$VAULT/system/$f" "/$f"; then return 0; fi
+    sudo install -D -m 440 "$VAULT/system/$f" "/$f"
+    info "/$f: stars while typing the sudo password"
 }
 
 # graphics cards (PCI vendor in /sys/class/drm/card*/device/vendor)
@@ -593,6 +604,7 @@ if [ "$DO_PACKAGES" -eq 1 ]; then
     fi
 fi
 
+fit_sudo_stars
 fit_shell
 fit_maxperf
 if systemctl list-unit-files bluetooth.service >/dev/null 2>&1; then

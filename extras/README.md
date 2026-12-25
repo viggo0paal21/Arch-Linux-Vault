@@ -11,4 +11,3 @@ From my old install. They worked, but they are not on my PC now, so `install.sh`
 | `etc/tmpfiles.d/intel-rapl.conf` | MangoHud can show the watts of an Intel CPU |
 | `config/` | belongs into `~/.config`: portals, weekly arch-update, vibrantLinux, MangoHud fix for services |
 | `MangoHud/` | settings for single games |
-| `bin/lll-check` | is the low latency layer active in the focused game? |

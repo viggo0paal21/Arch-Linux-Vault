@@ -32,8 +32,8 @@ Replaced files are moved to `~/.vault-backup/<date>/`. Options: `--yes` (no ques
 | `MangoHud/` | `~/.config/MangoHud/` | FPS limit 162 for 170 Hz (stays inside G-Sync), vsync, overlay hidden |
 | `dxvk.conf` | `~/.config/` | DX9/10/11 games: 1 frame queued |
 | `mimeapps.list` | `~/.config/` | default apps |
-| `home/` | `~` | `.zshrc`, `check-direct-scanout` (Super + Home), start entry for Zen through XWayland |
-| `system/` | `/` | graphics card always at full speed |
+| `home/` | `~` | `.zshrc`, `check-direct-scanout` (Super + Home), `lll-check` (is the low latency layer active in the game?), start entry for Zen through XWayland |
+| `system/` | `/` | graphics card always at full speed, stars while typing the sudo password |
 | `packages.txt` | | the programs |
 | `extras/` | | not installed, see [`extras/README.md`](extras/README.md) |
 
@@ -41,9 +41,12 @@ Replaced files are moved to `~/.vault-backup/<date>/`. Options: `--yes` (no ques
 
 | | |
 |---|---|
-| `/etc/environment` | MangoHud in every game (also OpenGL), the low latency layer, 1 frame queued in DX12 and OpenGL, Reflex for Proton. The lines are at the top of [`install.sh`](install.sh) |
+| `/etc/environment` | MangoHud in every game (also OpenGL), the low latency layer, 1 frame queued in DX12 and OpenGL, Reflex for Proton, GE-Proton games on Wayland. The lines are at the top of [`install.sh`](install.sh) |
 | [low_latency_layer-noapi](https://github.com/DatCaptainHorse/low_latency_layer-noapi) | works like Reflex in every Vulkan game, built from source |
 | `misc.lua` | direct scanout, tearing, G-Sync only in fullscreen, no mouse acceleration |
+
+Is a game broken on Wayland? Turn it off for this one game in the launch options in Steam:
+`PROTON_ENABLE_WAYLAND=0 %command%`
 
 ## Keybinds
 
