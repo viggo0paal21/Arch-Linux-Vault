@@ -1,5 +1,5 @@
 [Unit]
-Description=NVIDIA maximale Leistung
+Description=NVIDIA maximum performance
 Wants=nvidia-persistenced.service
 After=nvidia-persistenced.service suspend.target hibernate.target nvidia-resume.service
 

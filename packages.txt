@@ -1,0 +1,32 @@
+# What is installed on my PC, without the things that belong to a rice.
+# Not in here, because they depend on the PC: kernel, microcode and graphics driver
+# (mine: linux linux-lts intel-ucode nvidia-open nvidia-open-lts nvidia-utils lib32-nvidia-utils egl-wayland)
+
+# Hyprland and what misc.lua uses
+hyprland xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
+hyprpolkitagent hyprlock swayosd playerctl
+grim slurp wl-clipboard cliphist
+breeze-cursors qt6ct
+
+# sound, network, bluetooth
+pipewire pipewire-pulse wireplumber pavucontrol
+networkmanager bluez bluez-utils
+
+# terminal
+zsh zsh-autosuggestions zsh-syntax-highlighting starship fastfetch eza
+fresh-editor-bin nano jq unzip unrar exfatprogs
+btop cava tty-clock cmatrix cbonsai badapple
+
+# gaming
+steam protonup-qt-bin
+mangohud lib32-mangohud gamemode lib32-gamemode
+
+# apps
+zen-browser-bin discord tidal-hifi claude-desktop code
+nautilus imv mpv openh264 libatomic
+
+# for trying out GTK
+gtk3-demos gtk4-demos libadwaita-demos
+
+# to build the low latency layer, and for install.sh
+git base-devel python cmake vulkan-headers vulkan-utility-libraries

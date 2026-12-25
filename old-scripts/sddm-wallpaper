@@ -1,4 +1,0 @@
-#!/usr/bin/env bash
-# copies the wallpaper waypaper just set to a place the login screen can read
-# install -m 644: the sddm user may read it, even if the wallpaper itself is only readable for you
-install -m 644 -- "$1" /var/lib/sddm-wallpaper/current

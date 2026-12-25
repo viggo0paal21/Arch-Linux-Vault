@@ -1,149 +1,33 @@
 #!/usr/bin/env bash
-# ==========================================================================
-#  install.sh - puts MY OWN rice from this vault onto an Arch Linux PC
+# =============================================================================
+#  install.sh - everything on my Arch PC that is not about looks
 #
-#  My own setup, built and understood by me (state 20.12.2026):
-#  Catppuccin Mocha with the Lavender accent, everywhere the same colours,
-#  switchable to other themes (Tokyo Night, Dracula, Everforest, Moonfly,
-#  Plattenbau) with Super + T (rice-theme); the apps follow (app-themes).
-#  Every program reads its colours from ~/.config/themes/current.
-#  Hyprland (Lua) + Waybar + rofi + kitty + swaync + starship + fastfetch,
-#  GTK 3 (adw-gtk3-dark) and GTK 4 / libadwaita in the theme colours,
-#  Neovim with LazyVim, cava + btop in the theme colours,
-#  Inter for the bar and apps, JetBrainsMono Nerd Font in the terminal,
-#  both in SemiBold (fontconfig/fonts.conf).
-#  The old looks (glass/flat with matugen) are in the git branch old-glass-flat,
-#  their scripts in old-scripts/.
+#  1. programs from packages.txt (pacman --needed, AUR with yay)
+#  2. files: misc.lua, MangoHud, dxvk.conf, mimeapps.list and everything in home/.
+#     /home/viggo in them becomes your home folder. misc.lua gets your monitors
+#     and your keyboard layout, MangoHud the FPS limit for your refresh rate
+#  3. system (sudo): MangoHud + low latency lines in /etc/environment, the low
+#     latency Vulkan layer, graphics card always at full speed, zsh, bluetooth
+#  4. asks which rice you want (repo hyprland-rices) and installs it
 #
-#  1. pacman.conf: [multilib] (Steam, lib32-*), Color, ParallelDownloads;
-#     makepkg builds on all CPU cores; then installs the programs my configs
-#     need (pacman --needed, AUR via yay)
-#  2. leftovers of an old rice (the old AI rice with Quickshell & co., or the
-#     old glass/flat look with matugen) are moved into the backup folder so they
-#     can't start anymore or get in the way (asks first, nothing is deleted)
-#  3. backs up every file it is about to replace, then copies my config files;
-#     my home folder (/home/viggo) in them becomes your home folder; another
-#     Neovim config (not LazyVim) is moved into the backup as a whole;
-#     also ~/.zshrc (your old one goes into the backup)
-#  4. fits the rice to this PC (found before copying, written while copying):
-#     your monitors in hypr/hyprland.lua (how many, outputs, resolution,
-#     refresh rate, arrangement), the MangoHud FPS limit for your refresh rate,
-#     your keyboard layout in hypr/settings.lua, your name in fastfetch
-#  5. system (as root, every replaced file backed up as <file>.bak-rice):
-#     my SDDM login theme, MangoHud + low latency lines in /etc/environment,
-#     the low latency Vulkan layer, zsh as login shell, sysctl, earlyoom,
-#     zram, GPU always at full speed (NVIDIA or AMD), services
-#  6. apps and extras: bluetooth at boot, Nautilus as file manager, GTK theme,
-#     fonts, Vencord for Discord; then it asks if Discord, Steam, TIDAL,
-#     ZapZap and Zen should get Catppuccin too (catppuccin-apps.sh)
+#  Every file that gets replaced is moved to ~/.vault-backup/<date>/ first.
+#  Not touched: fstab, boot, hostname, users, language, network.
 #
-#  Not copied (would break another PC): fstab, boot/kernel settings,
-#  hostname, users, keyboard layout and language, network/DNS/VPN/firewall.
+#    bash <(curl -fsSL https://raw.githubusercontent.com/viggo0paal21/Arch-Linux-Vault/main/install.sh)
+#  or from a copy of this repo:
+#    ./install.sh [--yes] [--no-packages]
 #
-#  Usage (as your normal user, NOT with sudo), just this one line:
-#      bash <(curl -fsSL https://raw.githubusercontent.com/viggo0paal21/Arch-Linux-Vault/main/install.sh)
-#  The script downloads the vault to ~/config-backup by itself (or updates it
-#  if it is already there) and then installs from there.
-#  Best started from a terminal inside Hyprland: then it reads your monitors
-#  exactly (resolution + refresh rate) from Hyprland itself.
-#
-#  Or from an existing copy of the vault:
-#      ~/config-backup/install.sh
-#
-#  Options:  --yes          no questions (old leftovers are moved, the app
-#                           themes are NOT installed without asking)
-#            --no-packages  only copy the files, install nothing
-# ==========================================================================
-
+#  Best started inside Hyprland: then it can read the monitors exactly.
+# =============================================================================
 set -euo pipefail
-shopt -s dotglob nullglob
+shopt -s nullglob
 
-# ---- settings ------------------------------------------------------------
+# ---- settings ----------------------------------------------------------------
 
-# Every program my configs need. pacman installs what it knows, anything it
-# can't find is installed from the AUR with yay instead.
-PACKAGES=(
-    # Hyprland and its tools
-    hyprland hyprpolkitagent
-    hyprlock                           # lock screen (Super + L)
-    xdg-desktop-portal xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
-    grim slurp wl-clipboard            # screenshots (Super + Shift + S area, Print whole screen) -> ~/Pictures/Screenshots + clipboard
-    cliphist                           # clipboard history (Super + Shift + V, picked in rofi)
-    swayosd                            # volume pop-up for the volume keys
-    # bar, launcher, notifications, terminal
-    waybar rofi swaync kitty
-    libnotify                          # notify-send: rice-theme says which theme is on
-    blueman bluez bluez-utils          # bluetooth
-    adw-bluetooth                      # Bluetooth window (libadwaita), click on the Waybar bluetooth module
-    nm-wifi-gui                        # Wi-Fi GUI (libadwaita), click on the Waybar network module
-    awww waypaper                      # wallpaper daemon + picker
-    # terminal
-    fastfetch starship
-    btop cava                          # system monitor + audio visualizer, both in the theme colours (btop/, cava/)
-    # fonts: Inter for the bar, rofi, notifications and GTK apps, JetBrainsMono Nerd Font for
-    # the terminal and as icon fallback (both made SemiBold by fontconfig/fonts.conf), Noto as fallback
-    fontconfig noto-fonts inter-font ttf-jetbrains-mono-nerd
-    # GTK and Qt look
-    gtk3 gtk4 libadwaita
-    adw-gtk-theme                      # GTK 3 theme adw-gtk3-dark (looks like libadwaita), my theme colours on top
-    adwaita-icon-theme
-    xcursor-simp1e-catpuccin-mocha     # mouse cursor Simp1e-Catppuccin-Mocha (hypr/fixes.lua), from the AUR
-    qt6-wayland
-    # apps
-    nautilus
-    code                               # Code - OSS, my editor
-    python                             # install.sh and catppuccin-apps.sh use it
-    imv                                # image viewer (default for JPEG/PNG in mimeapps.list)
-    micro                              # terminal editor (default for empty files in mimeapps.list)
-    # Neovim with LazyVim (config in nvim/; the first start of nvim downloads LazyVim and the plugins)
-    neovim
-    git curl unzip                     # lazy.nvim clones the plugins with git; curl + unzip for downloads (blink.cmp, Mason)
-    gcc tree-sitter-cli                # nvim-treesitter builds its language parsers
-    fzf ripgrep fd                     # LazyVim's pickers: find files (Space Space), search text (Space /)
-    lazygit                            # git in Neovim (Space g g)
-    discord                            # Vencord is installed in step 6 (Catppuccin theme: catppuccin-apps.sh)
-    zen-browser-bin                    # starts through XWayland, see home/.local/share/applications/zen.desktop
-    arch-update                        # update icon in the tray
-    vibrantlinux                       # per-app color saturation
-    # gaming (MANGOHUD=1 in hypr/performance.lua, settings in MangoHud/)
-    mangohud lib32-mangohud
-    gamemode lib32-gamemode            # started automatically for game windows by performance.lua (no launch options)
-    steam                              # needs the [multilib] repo
-    millennium                         # Steam themes (AUR); catppuccin-apps.sh makes its theme "Catppuccin Mocha Lavender"
-    cmake vulkan-headers vulkan-utility-libraries   # to build the low latency Vulkan layer (step 5)
-    earlyoom                           # kills the biggest program before the PC freezes when RAM runs out (system/etc/default/earlyoom)
-    zram-generator                     # compressed swap in RAM (system/etc/systemd/zram-generator.conf)
-    # login screen and shell
-    sddm                               # login screen, my theme "rice" (system/usr/share/sddm/themes/rice)
-    zsh zsh-autosuggestions zsh-syntax-highlighting   # my shell (home/.zshrc)
-    eza                                # ls / ll / tree in ~/.zshrc
-    fetch-git                          # rotating 3D logo (alias fetch in ~/.zshrc, AUR)
-    vulkan-tools                       # vulkaninfo: lll-check uses it to test if the layer loads
-    flatpak                            # TIDAL (tidal-hifi) comes from Flathub
-)
+OLD_HOME="/home/viggo"      # written in some files, becomes your home folder
+MY_FPS_CAP=162              # FPS limit for my 170 Hz: 170 - 170² / 3600, stays inside G-Sync
 
-# Vault folders that are NOT ~/.config folders
-SKIP_DIRS=(home system old-scripts)
-
-# My home folder. Some configs have it written in them (GTK bookmarks, imports).
-# While copying it is changed to the home folder of whoever runs this script.
-OLD_HOME="/home/viggo"
-
-# My monitor and the FPS limit that belongs to it. On another PC both are
-# changed to fit its monitors (step 4).
-MY_FPS_CAP=162                         # 170 Hz - 170² / 3600 = 162 (G-Sync stays active below the refresh rate)
-
-# the picture my SDDM login theme shows (system/usr/share/sddm/themes/rice/theme.conf)
-LOCK_PICTURE_DIR=/var/lib/sddm-wallpaper
-
-# "Ultra low latency" in every Vulkan game (also native Linux games): the layer
-# low_latency_layer-noapi, built from source (not in pacman/AUR), always on.
-# Check it in a running game with: lll-check
-LLL_REPO=https://github.com/DatCaptainHorse/low_latency_layer-noapi
-LLL_DIR="$HOME/src/low_latency_layer-noapi"
-ENV_FILE=/etc/environment
-# lines for /etc/environment (read at login, so every program gets them).
-# For every GPU:
+ENV_FILE=/etc/environment   # read at login, so every program gets these lines
 ENV_LINES=(
     "MANGOHUD=1"                         # MangoHud in every game (FPS limit, vsync from MangoHud/)
     "MANGOHUD_DLSYM=1"                   # MangoHud also in OpenGL games ...
@@ -162,61 +46,37 @@ ENV_LINES_NVIDIA=(
     "PROTON_ENABLE_NVAPI=1"              # Proton games can offer NVIDIA Reflex
 )
 
-# Leftovers of an old rice: on a PC that still has them, these would keep it
-# running or get in the way of this rice.
-OLD_RICE=(
-    # the old AI rice (Quickshell shell "oled-bw" and its helpers)
-    ".config/quickshell" ".config/oled-bw" ".config/quickshell-old-design" ".config/quickshell (opencode box)"
-    ".local/state/quickshell"
-    ".config/hyprpanel" ".config/nwg-dock-hyprland"     # the old bar and dock
-    ".local/bin/kitty-shell"                             # old kitty shell wrapper
-    ".config/fontconfig/conf.d/60-qs-system-font.conf"   # old Quickshell font setting: every "sans-serif" app got Noto Sans
-    ".config/fontconfig/conf.d/50-jetbrains.conf"        # font file of the old glass/flat look (fonts.conf does it now)
-    ".config/hypr/hyprland.conf"                         # old-style config next to hyprland.lua
-    ".config/waybar/config"                              # Waybar would read it instead of config.jsonc
-    # the old glass/flat look: matugen would keep writing its colours into the configs
-    ".config/matugen"
-)
-OLD_SCRIPTS=(qs "qs-*" quickshell dock fastfetch-fit fastfetch-logo fastfetch-show fastfetch-revert-variants fastfetch-round-logo)
-OLD_FONTS_CONF="c042e3b9e4c142e3"      # sha256 (start) of the old AI rice's ~/.config/fontconfig/fonts.conf
+# the low latency layer (like NVIDIA Reflex, but for every Vulkan game), built from source
+LLL_REPO=https://github.com/DatCaptainHorse/low_latency_layer-noapi
+LLL_DIR="$HOME/src/low_latency_layer-noapi"
 
-# ---- helpers -------------------------------------------------------------
+VAULT_REPO=https://github.com/viggo0paal21/Arch-Linux-Vault
+VAULT_DIR="$HOME/config-backup"
+RICE_REPO=https://github.com/viggo0paal21/hyprland-rices
+RICE_DIR="$HOME/hyprland-rices"
 
-REPO_URL="${VAULT_REPO:-https://github.com/viggo0paal21/Arch-Linux-Vault.git}"
-CLONE_DIR="$HOME/config-backup"
+# ---- helpers -----------------------------------------------------------------
+
 SCRIPT="${BASH_SOURCE[0]:-}"
-VAULT="$(cd "$(dirname "$(readlink -f "${SCRIPT:-.}")")" 2>/dev/null && pwd || true)"   # empty if started via curl
-BACKUP="$HOME/.config-backup-before-install-$(date +%Y%m%d-%H%M%S)"
-ASSUME_YES=0
-DO_PACKAGES=1
-
+VAULT="$(cd "$(dirname "$(readlink -f "${SCRIPT:-.}")")" 2>/dev/null && pwd || true)"
+BACKUP="$HOME/.vault-backup/$(date +%Y-%m-%d_%H%M%S)"
+ASSUME_YES=0 DO_PACKAGES=1
 for arg in "$@"; do
     case "$arg" in
         --yes|-y)      ASSUME_YES=1 ;;
         --no-packages) DO_PACKAGES=0 ;;
-        -h|--help)     sed -n '2,50p' "$SCRIPT" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help)     sed -n '3,22p' "$SCRIPT" | sed 's/^#  \{0,1\}//; s/^#$//'; exit 0 ;;
         *)             echo "unknown option: $arg (see --help)"; exit 1 ;;
     esac
 done
 
-CURSOR=Simp1e-Catppuccin-Mocha
-UI_FONT='Inter 11'
-
-# questions are read from the keyboard, even when the script itself comes from curl
+# questions are read from the keyboard, also when the script comes from curl
 if { : < /dev/tty; } 2>/dev/null; then TTY=/dev/tty; else TTY=/dev/stdin; fi
 
 say()  { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 info() { printf '    %s\n' "$*"; }
 warn() { printf '\033[33m    ! %s\033[0m\n' "$*"; }
 
-in_list() {            # in_list <word> <list...>
-    local w="$1"; shift
-    local x
-    for x in "$@"; do [ "$x" = "$w" ] && return 0; done
-    return 1
-}
-
-# your home folder, safe to use as the replacement text in sed (\ & # escaped)
 ME="$(id -un)"
 HOME_SED="$(printf '%s' "$HOME" | sed 's/[\\&#]/\\&/g')"
 OLD_HOME_RE="${OLD_HOME//./\\.}([^A-Za-z0-9._-]|$)"   # /home/viggo, but not /home/viggo2
@@ -228,46 +88,63 @@ fix_home_in() {        # fix_home_in <file>
     sed -i -E "s#$OLD_HOME_RE#$HOME_SED\\1#g" "$1"
 }
 
-# writes a copy of a vault file with $OLD_HOME changed to your home folder
-home_fixed() {         # home_fixed <source> <copy>
-    local src="$1" out="$2" esc=$'\e' b64 path new
-    cp "$src" "$out"
-    [ "$HOME" = "$OLD_HOME" ] && return 0
-    # text files: /home/viggo/... -> /home/<you>/... (-I skips pictures)
-    fix_home_in "$out"
-    # kitty picture commands that load a file (t=f), like the fastfetch logo .raw:
-    # there the path is base64 after the ';', so decode it, change it, encode again
-    while IFS= read -r b64; do
-        path="$(printf '%s' "$b64" | base64 -d 2>/dev/null)" || continue
-        [[ "$path" == "$OLD_HOME"/* ]] || continue
-        new="$(printf '%s' "$HOME/${path#"$OLD_HOME"/}" | base64 -w0)"
-        sed -i "s|;$b64$esc|;$new$esc|g" "$out"
-    done < <(grep -aoE "${esc}_G[^;]*t=f[^;]*;[A-Za-z0-9+/=]+" "$out" | sed 's/.*;//' | sort -u)
-}
-
-# keeps a copy of a file that is about to change in the backup folder
-back_up() {            # back_up <file in ~>
+# keeps a copy of a file that is about to change (system files too, readable for you)
+SAVED=0
+back_up() {            # back_up <file>
     local rel="${1#"$HOME"/}"
+    rel="${rel#/}"
     mkdir -p "$BACKUP/$(dirname "$rel")"
-    cp -a "$1" "$BACKUP/$rel"
-    BACKED_UP=$((BACKED_UP + 1))
+    [ -e "$BACKUP/$rel" ] || cp -L "$1" "$BACKUP/$rel"
+    SAVED=$((SAVED + 1))
 }
 
-# copies one file to its target; backs up the old one first if it differs
-COPIED=0
-BACKED_UP=0
-put_file() {           # put_file <source> <target>
-    local src="$1" dst="$2"
-    home_fixed "$src" "$TMP_FILE"
-    fit_for_pc "$dst" "$TMP_FILE"
-    if [ -e "$dst" ] && ! cmp -s "$TMP_FILE" "$dst"; then
-        back_up "$dst"
-    fi
-    # scripts get 755 (executable), everything else 644 (normal file you can edit)
+# vault file -> its place in your home folder, fitted to this PC
+COPIED=0 SAME=0
+put_file() {           # put_file <file in the vault> <target>
     local mode=644
-    [ -x "$src" ] && mode=755
-    install -D -m "$mode" "$TMP_FILE" "$dst"
+    [ -x "$1" ] && mode=755
+    cp "$1" "$TMP_FILE"
+    fix_home_in "$TMP_FILE"
+    case "$2" in
+        "$HOME/.config/hypr/misc.lua")   apply_monitors "$TMP_FILE"; apply_keyboard "$TMP_FILE" ;;
+        "$HOME"/.config/MangoHud/*.conf) apply_fps "$TMP_FILE" ;;
+    esac
+    if [ -e "$2" ]; then
+        if cmp -s "$TMP_FILE" "$2"; then SAME=$((SAME + 1)); return 0; fi
+        back_up "$2"
+    fi
+    install -D -m "$mode" "$TMP_FILE" "$2"
     COPIED=$((COPIED + 1))
+    info "${2/#"$HOME"/\~}"
+}
+
+# prepared file -> system path, as root
+sys_install() {        # sys_install <prepared file> </absolute/target> [mode]
+    if [ -e "$2" ]; then
+        cmp -s "$1" "$2" && return 0
+        back_up "$2"
+    fi
+    sudo install -D -m "${3:-644}" "$1" "$2"
+    info "$2"
+}
+sys_put() { sys_install "$VAULT/system/$1" "/$1" "${2:-644}"; }     # sys_put <path under system/> [mode]
+# systemctl as root, quiet; a failure is only a warning
+sysd() {               # sysd <enable|enable --now|restart ...> <unit>
+    sudo systemctl "$@" >/dev/null 2>&1
+}
+
+# adds KEY=value to /etc/environment; a line that is already there stays as it is
+env_line() {           # env_line KEY=value
+    local key="${1%%=*}" now
+    if now="$(grep -sm1 "^${key}=" "$ENV_FILE")"; then
+        [ "$now" = "$1" ] || warn "$ENV_FILE has $now, mine is $1 (yours stays)"
+        return 0
+    fi
+    [ -e "$ENV_FILE" ] && back_up "$ENV_FILE"
+    # the file has to end with a line break before something is added
+    if [ -s "$ENV_FILE" ] && [ -n "$(tail -c1 "$ENV_FILE")" ]; then echo | sudo tee -a "$ENV_FILE" >/dev/null; fi
+    printf '%s\n' "$1" | sudo tee -a "$ENV_FILE" >/dev/null
+    info "$ENV_FILE: added $1"
 }
 
 # graphics cards (PCI vendor in /sys/class/drm/card*/device/vendor)
@@ -280,69 +157,12 @@ has_gpu() {            # has_gpu <vendor id>: 0x10de = NVIDIA, 0x1002 = AMD
     done
     return 1
 }
+
 has_nvidia() { has_gpu 0x10de; }
+
 has_amd()    { has_gpu 0x1002; }
 
-# adds KEY=value to /etc/environment if KEY isn't set there yet (an existing
-# line is left exactly as it is); the first change backs the file up once
-VENCORD_MANUAL=0
-ENV_ADDED=0
-env_line() {           # env_line KEY=value
-    local key="${1%%=*}" now
-    if grep -qs "^${key}=" "$ENV_FILE"; then
-        now="$(grep -m1 "^${key}=" "$ENV_FILE")"
-        if [ "$now" = "$1" ]; then
-            info "$ENV_FILE: $key already set, left as it is"
-        else
-            warn "$ENV_FILE has $now, the vault would set $1 (left as it is: check it)"
-        fi
-        return 0
-    fi
-    if [ "$ENV_ADDED" -eq 0 ]; then
-        if [ -e "$ENV_FILE" ] && [ ! -e "$ENV_FILE.bak-lowlatency" ]; then
-            sudo cp -a "$ENV_FILE" "$ENV_FILE.bak-lowlatency" \
-                && info "backup: $ENV_FILE.bak-lowlatency"
-        fi
-        # the file has to end with a line break before something is added
-        if [ -s "$ENV_FILE" ] && [ -n "$(tail -c1 "$ENV_FILE")" ]; then
-            echo | sudo tee -a "$ENV_FILE" >/dev/null
-        fi
-    fi
-    printf '%s\n' "$1" | sudo tee -a "$ENV_FILE" >/dev/null
-    ENV_ADDED=$((ENV_ADDED + 1))
-    info "$ENV_FILE: added $1"
-}
-
-# ---- system files (as root) ----------------------------------------------
-
-# puts a prepared file to a system path; an existing different file is kept
-# once as <file>.bak-rice next to it (that name is never read by the programs)
-SYS_CHANGED=0
-sys_install() {        # sys_install <prepared file> </absolute/target> [mode]
-    local src="$1" dst="$2" mode="${3:-644}"
-    if [ -e "$dst" ] && sudo cmp -s "$src" "$dst"; then
-        return 0
-    fi
-    if [ -e "$dst" ] && [ ! -e "$dst.bak-rice" ]; then
-        sudo cp -a "$dst" "$dst.bak-rice"
-    fi
-    sudo install -D -m "$mode" "$src" "$dst"
-    SYS_CHANGED=$((SYS_CHANGED + 1))
-    info "  $dst"
-}
-
-# vault file system/<path> -> /<path> (my home folder in it becomes yours)
-sys_put() {            # sys_put <path under system/> [mode]
-    home_fixed "$VAULT/system/$1" "$TMP_FILE"
-    sys_install "$TMP_FILE" "/$1" "${2:-644}"
-}
-
-# systemctl as root, quiet; a failure is only a warning
-sysd() {               # sysd <enable|enable --now|restart ...> <unit>
-    sudo systemctl "$@" >/dev/null 2>&1
-}
-
-# pacman.conf: [multilib] on (steam, lib32-mangohud, lib32-gamemode are only there),
+# pacman.conf: [multilib] on (steam, lib32-mangohud are only there),
 # Color and ParallelDownloads like on my PC. A value you set yourself stays.
 fit_pacman_conf() {
     local f=/etc/pacman.conf
@@ -355,9 +175,9 @@ fit_pacman_conf() {
         info "pacman.conf: [multilib], Color, ParallelDownloads already on"
         return 0
     fi
-    [ -e "$f.bak-rice" ] || sudo cp -a "$f" "$f.bak-rice"
+    back_up "$f"
     sudo install -m 644 "$TMP_FILE" "$f"
-    info "pacman.conf: [multilib] on (Steam, lib32-*), Color, ParallelDownloads = 5 (old one: $f.bak-rice)"
+    info "pacman.conf: [multilib] on (Steam, lib32-*), Color, ParallelDownloads = 5"
 }
 
 # AUR packages build on every CPU core (like MAKEFLAGS in my makepkg.conf)
@@ -369,48 +189,8 @@ fit_makepkg() {
     fi
     # shellcheck disable=SC2016  # $(nproc) is meant for makepkg, not for this script
     printf '%s\n' '# install.sh (Arch-Linux-Vault): build AUR packages on every CPU core' 'MAKEFLAGS="-j$(nproc)"' > "$TMP_FILE"
-    sudo install -D -m 644 "$TMP_FILE" /etc/makepkg.conf.d/rice.conf \
-        && info "makepkg: builds on every CPU core (/etc/makepkg.conf.d/rice.conf)"
-}
-
-# my SDDM login theme "rice" + /etc/sddm.conf selecting it
-fit_sddm() {
-    local f
-    if [ ! -d /usr/share/sddm ]; then
-        info "SDDM is not installed: login theme skipped"
-        return 0
-    fi
-    for f in Main.qml metadata.desktop avatar.png background.jpg; do
-        sys_put "usr/share/sddm/themes/rice/$f"
-    done
-    # theme.conf decides the look
-    # on someone else's PC no avatar file = the account picture of that user
-    local conf="$VAULT/system/usr/share/sddm/themes/rice/theme.conf"
-    home_fixed "$conf" "$TMP_FILE"
-    [ "$ME" != "$(basename "$OLD_HOME")" ] && sed -i 's/^avatar=.*/avatar=/' "$TMP_FILE"
-    sys_install "$TMP_FILE" /usr/share/sddm/themes/rice/theme.conf
-    # /etc/sddm.conf wins over sddm.conf.d: Current=rice there. Other themes put a
-    # virtual keyboard over the login screen (InputMethod / GreeterEnvironment): off
-    if [ -f /etc/sddm.conf ]; then
-        cp /etc/sddm.conf "$TMP_FILE"
-        if grep -q '^Current=' "$TMP_FILE"; then
-            sed -i 's/^Current=.*/Current=rice/' "$TMP_FILE"
-        elif grep -q '^\[Theme\]' "$TMP_FILE"; then
-            sed -i '/^\[Theme\]/a Current=rice' "$TMP_FILE"
-        else
-            printf '\n[Theme]\nCurrent=rice\n' >> "$TMP_FILE"
-        fi
-        sed -i -e 's/^InputMethod=.*/InputMethod=/' -e 's/^GreeterEnvironment=/#GreeterEnvironment=/' "$TMP_FILE"
-        sys_install "$TMP_FILE" /etc/sddm.conf
-    else
-        sys_put etc/sddm.conf
-    fi
-    sys_put etc/sddm.conf.d/session-log.conf
-    if sysd enable sddm.service; then
-        info "SDDM: theme rice, starts at boot"
-    else
-        warn "SDDM: theme rice is set, but SDDM is not enabled (another display manager is active: disable it first)"
-    fi
+    sudo install -D -m 644 "$TMP_FILE" /etc/makepkg.conf.d/vault.conf \
+        && info "makepkg: builds on every CPU core (/etc/makepkg.conf.d/vault.conf)"
 }
 
 # zsh as login shell (my ~/.zshrc keeps its history in ~/.local/state/zsh)
@@ -467,56 +247,7 @@ fit_maxperf() {
     fi
 }
 
-# small system settings from my PC
-fit_system_tweaks() {
-    sys_put etc/sysctl.d/99-gaming.conf
-    sudo sysctl -q -p /etc/sysctl.d/99-gaming.conf >/dev/null 2>&1 || true
-    info "sysctl: split lock mitigation and NMI watchdog off (games stutter less)"
-    sys_put etc/modules-load.d/i2c-dev.conf
-    sudo modprobe i2c-dev >/dev/null 2>&1 || true
-    if [ -e /sys/class/powercap/intel-rapl/intel-rapl:0/energy_uj ]; then
-        sys_put etc/tmpfiles.d/intel-rapl.conf
-        sudo systemd-tmpfiles --create /etc/tmpfiles.d/intel-rapl.conf >/dev/null 2>&1 || true
-        info "Intel CPU: power readable without root (MangoHud shows the CPU watts)"
-    fi
-    sys_put etc/default/earlyoom
-    if sysd enable --now earlyoom.service; then
-        info "earlyoom: on (closes the biggest browser tab/program before RAM runs out, never Hyprland/Steam/games)"
-    fi
-    sys_put etc/systemd/zram-generator.conf
-    sysd daemon-reload
-    sysd start systemd-zram-setup@zram0.service || true
-    info "zram: compressed swap in RAM (zstd), at the latest after a reboot"
-}
-
-# everything of an old rice that is on this PC, one path (relative to ~) per line
-old_rice_found() {
-    local rel name f
-    for rel in "${OLD_RICE[@]}"; do
-        [ -e "$HOME/$rel" ] && printf '%s\n' "$rel"
-    done
-    # its helper scripts (only scripts: a real program with the same name stays)
-    for name in "${OLD_SCRIPTS[@]}"; do
-        for f in "$HOME"/.local/bin/$name; do
-            [ -f "$f" ] && [ "$(head -c 2 "$f")" = '#!' ] && printf '%s\n' "${f#"$HOME"/}"
-        done
-    done
-    # D-Bus file of the old shell ("no notification daemon may start"): swaync would get no notifications
-    f="$HOME/.local/share/dbus-1/services/org.freedesktop.Notifications.service"
-    [ -f "$f" ] && ! grep -q swaync "$f" && printf '%s\n' "${f#"$HOME"/}"
-    # the old rice's font settings (only if it is exactly that file)
-    f="$HOME/.config/fontconfig/fonts.conf"
-    [ -f "$f" ] && [ "$(sha256sum "$f" | cut -c1-16)" = "$OLD_FONTS_CONF" ] && printf '%s\n' "${f#"$HOME"/}"
-    # autostart entries and user services that start the old shell or its dock/bar
-    for f in "$HOME"/.config/autostart/*.desktop "$HOME"/.config/systemd/user/*.service; do
-        [ -f "$f" ] && grep -qE 'quickshell|qs-start|qs-dock|nwg-dock|hyprpanel' "$f" && printf '%s\n' "${f#"$HOME"/}"
-    done
-    # the old glass/flat look: Steam and ZapZap start menu entries that start its *-glass scripts
-    for f in "$HOME/.local/share/applications/steam.desktop" "$HOME/.local/share/applications/com.rtosta.zapzap.desktop"; do
-        [ -f "$f" ] && grep -q -- '-glass' "$f" && printf '%s\n' "${f#"$HOME"/}"
-    done
-    return 0
-}
+# ---- what this PC has: found before copying, written into the files while copying ----
 
 # your monitors from the running Hyprland, one line each:
 #   <output> <width>x<height> <refresh rate> <x>x<y> <scale>
@@ -569,17 +300,11 @@ find_hyprland() {
     return 0
 }
 
-# ---- this PC: found BEFORE copying, applied to every file while it is copied ----
-# (so a second run finds everything already right and backs nothing up again)
-
-# monitors: hl.monitor lines for this PC (MON_LINES), highest refresh rate (FIT_HZ)
-MON_LINES=()
-MON_HOW=""
-MON_ORDER=""
-MON_SAME=0             # 1 = the monitor lines in hyprland.lua already fit
-MON_EXACT=1            # 1 = resolution + rate known (Hyprland, last run), 0 = only the names (kernel)
-FIT_HZ=""
-FIT_CAP=""
+MON_LINES=()           # hl.monitor lines for this PC
+MON_HOW="" MON_ORDER=""
+MON_SAME=0             # 1 = the monitor lines in misc.lua already fit
+MON_EXACT=1            # 1 = resolution + rate known, 0 = only the names
+FIT_HZ="" FIT_CAP=""   # highest refresh rate and the FPS limit for it
 detect_monitors() {
     local mons=() line name res rate pos scale
     find_hyprland
@@ -613,8 +338,8 @@ detect_monitors() {
     fi
 }
 
-# writes MON_LINES into a copy of hyprland.lua (unless the lines there already fit)
-apply_monitors() {     # apply_monitors <copy of hyprland.lua>
+# writes MON_LINES into a copy of misc.lua (unless the lines there already fit)
+apply_monitors() {     # apply_monitors <copy of misc.lua>
     [ "${#MON_LINES[@]}" -gt 0 ] || return 0
     # only the names known, and this is my own PC: my exact line stays
     [ "$MON_EXACT" -eq 0 ] && [ "$ME" = "$(basename "$OLD_HOME")" ] && return 0
@@ -623,7 +348,8 @@ apply_monitors() {     # apply_monitors <copy of hyprland.lua>
 import os, re, sys
 f, new = sys.argv[1], sys.argv[2:]
 s = open(f).read()
-cur = re.findall(r'^hl\.monitor\(.*$', s, re.M)
+rest = re.compile(r'^hl\.monitor\(.*output *= *""')          # the line for any other monitor always stays
+cur = [l for l in re.findall(r'^hl\.monitor\(.*$', s, re.M) if not rest.match(l)]
 def parse(line):
     o = re.search(r'output *= *"([^"]+)"', line)
     m = re.search(r'mode *= *"([^"]+)"', line)
@@ -641,7 +367,7 @@ out, done = [], False
 for line in s.split('\n'):
     if line.startswith('-- set by install.sh for this PC'):
         continue
-    if line.startswith('hl.monitor('):
+    if line.startswith('hl.monitor(') and not rest.match(line):
         if not done:
             out.append("-- set by install.sh for this PC's monitors")
             out.extend(new)
@@ -662,12 +388,7 @@ apply_fps() {          # apply_fps <copy of a MangoHud .conf>
     sed -i -E "s/^fps_limit=$MY_FPS_CAP([^0-9]|$)/fps_limit=$FIT_CAP\\1/" "$1"
 }
 
-# keyboard layout of this PC: the system setting (the same one the login screen uses),
-# else the running Hyprland. Plain xkb names only, nothing else gets into hyprland.lua
-KB_LAYOUT=""
-KB_VARIANT=""
-KB_OPTIONS=""
-KB_FROM=""
+KB_LAYOUT="" KB_VARIANT="" KB_OPTIONS="" KB_FROM=""
 detect_keyboard() {
     local l="" v="" o="" st x11=/etc/X11/xorg.conf.d/00-keyboard.conf vc=/etc/vconsole.conf
     if command -v localectl >/dev/null && st="$(localectl status 2>/dev/null)"; then
@@ -719,8 +440,8 @@ print("|".join(str(k[0].get(f, "")) for f in ("layout", "variant", "options")) i
     KB_OPTIONS="$o"
 }
 
-# writes the keyboard layout into a copy of hyprland.lua (input = { kb_layout ... })
-apply_keyboard() {     # apply_keyboard <copy of hyprland.lua>
+# writes the keyboard layout into a copy of misc.lua (input = { kb_layout ... })
+apply_keyboard() {     # apply_keyboard <copy of misc.lua>
     [ -n "$KB_LAYOUT" ] || return 0
     KB_LAYOUT="$KB_LAYOUT" KB_VARIANT="$KB_VARIANT" KB_OPTIONS="$KB_OPTIONS" python3 - "$1" <<'PY'
 import os, re, sys
@@ -741,420 +462,162 @@ open(f, 'w').write(s)
 PY
 }
 
-# name in the small fastfetch (ff): yours (full name of the account, else the login name)
-FF_NAME=""
-detect_name() {
-    local gecos
-    gecos="$(getent passwd "$ME" | cut -d: -f5 | cut -d, -f1)"
-    FF_NAME="${gecos:-${ME^}}"
-    FF_NAME="${FF_NAME//[\"\\]/}"
-}
-apply_name() {         # apply_name <copy of fastfetch/ff.jsonc>
-    [ -n "$FF_NAME" ] && [ "$FF_NAME" != "Viggo" ] || return 0
-    FF_NAME="$FF_NAME" python3 - "$1" <<'PY'
-import os, re, sys
-f = sys.argv[1]
-s = open(f).read()
-s = re.sub(r'("key":\s*"User:",\s*"format":\s*)"Viggo"', lambda m: m.group(1) + '"' + os.environ['FF_NAME'] + '"', s)
-open(f, 'w').write(s)
-PY
-}
-
-# applies everything above to the copy of one file before it is compared and installed
-fit_for_pc() {         # fit_for_pc <target> <copy>
-    case "$1" in
-        "$HOME/.config/hypr/hyprland.lua")  apply_monitors "$2" ;;
-        "$HOME/.config/hypr/settings.lua")  apply_keyboard "$2" ;;
-        "$HOME"/.config/MangoHud/*.conf)    apply_fps "$2" ;;
-        "$HOME/.config/fastfetch/ff.jsonc") apply_name "$2" ;;
-    esac
-    return 0
-}
-
-# Catppuccin for Discord, Steam, TIDAL, ZapZap and Zen (asks first; the apps must be closed)
-fit_app_themes() {
-    local answer=n
-    if [ "$ASSUME_YES" -eq 1 ]; then
-        info "app themes: not installed with --yes; later: $VAULT/catppuccin-apps.sh"
-        return 0
-    fi
-    printf '    Catppuccin for Discord, Steam, TIDAL, ZapZap and Zen too (catppuccin-apps.sh)? [Y/n] '
-    read -r answer < "$TTY" || answer=n
-    case "$answer" in n|N|no|nein) info "app themes skipped; later: $VAULT/catppuccin-apps.sh"; return 0 ;; esac
-    if bash "$VAULT/catppuccin-apps.sh"; then
-        info "app themes installed (undo: $VAULT/catppuccin-apps.sh undo)"
+# downloads a repo, or updates the copy that is there
+get_repo() {           # get_repo <url> <folder>
+    if [ -d "$2/.git" ]; then
+        local origin; origin="$(git -C "$2" remote get-url origin 2>/dev/null || true)"
+        case "${origin%/}" in
+            *"${1##*github.com/}"|*"${1##*github.com/}.git") ;;
+            *) warn "$2 is a copy of another repo ($origin): move it away first"; return 1 ;;
+        esac
+        git -C "$2" pull --ff-only || warn "could not update $2, using the copy that is there"
     else
-        warn "app themes not installed (an app was still open?): close the apps, then run $VAULT/catppuccin-apps.sh"
+        git clone "$1" "$2"
     fi
 }
 
-# ---- checks --------------------------------------------------------------
+# ---- start -------------------------------------------------------------------
 
-if [ "$(id -u)" -eq 0 ]; then
-    echo "Run this as your normal user, not with sudo (it asks for the password itself)."
-    exit 1
-fi
-if ! command -v pacman >/dev/null; then
-    echo "pacman not found: this installer is for Arch Linux."
-    exit 1
-fi
+[ "$(id -u)" -ne 0 ] || { echo "Run this as your normal user, not with sudo."; exit 1; }
+command -v pacman >/dev/null || { echo "pacman not found: this is for Arch Linux."; exit 1; }
 
-# Started on its own (e.g. with curl) instead of from inside the vault?
-# Then download the vault first and start the install.sh in there.
-if [ ! -f "$SCRIPT" ] || [ -z "$VAULT" ] || [ ! -d "$VAULT/hypr" ] || [ ! -f "$VAULT/catppuccin-apps.sh" ]; then
+# started with curl: get the repo first, then go on from there
+if [ -z "$VAULT" ] || [ ! -f "$VAULT/hypr/misc.lua" ]; then
     say "Getting the vault"
-    if ! command -v git >/dev/null; then
-        info "git is missing, installing it"
-        # shellcheck disable=SC2024  # reading the keyboard as the normal user is intended
-        sudo pacman -Syu --needed git < "$TTY"
-    fi
-    if [ -d "$CLONE_DIR/.git" ]; then
-        # ~/config-backup must be a copy of THIS repo, not of an old/archived one
-        origin="$(git -C "$CLONE_DIR" remote get-url origin 2>/dev/null || true)"
-        if ! [[ "$origin" =~ [/:]viggo0paal21/Arch-Linux-Vault(\.git)?/?$ ]]; then
-            warn "$CLONE_DIR is a copy of another repo: ${origin:-unknown}"
-            warn "Move it away first (mv ~/config-backup ~/config-backup-old) and start again."
-            exit 1
-        fi
-        info "updating $CLONE_DIR"
-        git -C "$CLONE_DIR" pull --ff-only || warn "could not update, using the copy that is already there"
-    else
-        info "downloading to $CLONE_DIR"
-        git clone "$REPO_URL" "$CLONE_DIR"
-    fi
-    # questions (this script, pacman, yay) must come from the keyboard, not from curl
-    exec bash "$CLONE_DIR/install.sh" "$@" < "$TTY"
+    # shellcheck disable=SC2024
+    command -v git >/dev/null || sudo pacman -Syu --needed git < "$TTY"
+    get_repo "$VAULT_REPO" "$VAULT_DIR" || exit 1
+    exec bash "$VAULT_DIR/install.sh" "$@" < "$TTY"
 fi
 
-say "Arch-Linux-Vault: my own rice (Catppuccin Mocha, Lavender)"
-info "Vault:   $VAULT"
-info "Home:    $HOME"
-[ "$DO_PACKAGES" -eq 1 ] && info "1. pacman.conf ([multilib], Color, ParallelDownloads), makepkg on all cores, then install programs (pacman --needed, AUR via yay)"
-info "2. leftovers of an old rice (old AI rice, old glass/flat look with matugen): moved into the backup (asks first)"
-info "3. copy my config files and ~/.zshrc (old versions go to $BACKUP; another Neovim config that is not LazyVim is moved there as a whole)"
-info "4. fit to this PC: monitors (number, resolution, Hz, arrangement), MangoHud FPS limit, keyboard layout, your name in fastfetch"
-info "5. system (sudo): SDDM theme rice, MangoHud + low latency lines in /etc/environment, low latency Vulkan layer, zsh as login shell, sysctl, earlyoom, zram, GPU at full speed (NVIDIA/AMD)"
-info "6. apps and extras: bluetooth, group gamemode, Nautilus, GTK theme, font ${UI_FONT% *}, font cache, Vencord; asks about Catppuccin for Discord/Steam/TIDAL/ZapZap/Zen"
-info "not copied: fstab, boot/kernel settings, hostname, users, keyboard layout + language, network/DNS/VPN/firewall"
-
+say "Arch-Linux-Vault"
+info "from $VAULT to $HOME, old files go to ${BACKUP/#"$HOME"/\~}"
 if [ "$ASSUME_YES" -eq 0 ]; then
     printf '\nContinue? [y/N] '
-    read -r answer < "$TTY"
+    read -r answer < "$TTY" || answer=n
     case "$answer" in y|Y|yes|j|J|ja) ;; *) echo "Cancelled, nothing changed."; exit 0 ;; esac
 fi
-
-# put_file and the fitting steps build every file here first
 TMP_FILE="$(mktemp)"
 trap 'rm -f "$TMP_FILE"' EXIT
 
-# ---- 1. programs ---------------------------------------------------------
+# ---- 1. programs -------------------------------------------------------------
 
 if [ "$DO_PACKAGES" -eq 1 ]; then
-    say "1. Installing programs"
-
-    # [multilib] etc. first: Steam and the lib32 packages are only there
+    say "1. Programs"
     fit_pacman_conf
     fit_makepkg
-
-    # full system upgrade first (-Syu). Only after that it is safe to install
-    # single packages with -S (a plain -Sy + -S is a partial upgrade and breaks Arch)
-    sudo pacman -Syu
-
-    # sort into "pacman knows it" and "try the AUR"
-    official=()
-    aur=()
-    for p in "${PACKAGES[@]}"; do
-        if pacman -Si "$p" >/dev/null 2>&1; then
-            official+=("$p")
-        elif [[ "$p" == lib32-* || "$p" == steam ]]; then
-            warn "$p skipped: needs the [multilib] repo (enable it in /etc/pacman.conf)"
-        else
-            aur+=("$p")
-        fi
+    sudo pacman -Syu          # whole system first, single packages alone can break Arch
+    mapfile -t want < <(sed 's/#.*//' "$VAULT/packages.txt" | tr -s ' \t' '\n' | grep .)
+    official=() aur=()
+    for p in "${want[@]}"; do
+        if pacman -Si "$p" >/dev/null 2>&1; then official+=("$p")
+        elif [[ "$p" == lib32-* || "$p" == steam ]]; then warn "$p skipped: needs [multilib] in /etc/pacman.conf"
+        else aur+=("$p"); fi
     done
-
     sudo pacman -S --needed "${official[@]}"
-
     if [ "${#aur[@]}" -gt 0 ]; then
         if ! command -v yay >/dev/null; then
-            info "yay (AUR helper) is missing, installing it"
+            info "yay (for the AUR) is missing, installing it"
             sudo pacman -S --needed git base-devel
             tmp="$(mktemp -d)"
             git clone https://aur.archlinux.org/yay-bin.git "$tmp/yay-bin"
             (cd "$tmp/yay-bin" && makepkg -si --noconfirm)
             rm -rf "$tmp"
         fi
-        yay -S --needed "${aur[@]}" || warn "some AUR packages failed, see the output above"
-    fi
-
-    # TIDAL as Flatpak (system-wide, like on my PC: settings in ~/.var/app/com.mastermindzh.tidal-hifi)
-    if command -v flatpak >/dev/null; then
-        { sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo \
-            && sudo flatpak install -y flathub com.mastermindzh.tidal-hifi; } \
-            || warn "TIDAL (tidal-hifi) could not be installed from Flathub"
+        # one by one: a single broken AUR package doesn't stop the others
+        for p in "${aur[@]}"; do yay -S --needed "$p" || warn "$p could not be installed"; done
     fi
 else
-    say "1. Skipping programs (--no-packages)"
+    say "1. Programs: skipped"
 fi
 
-# ---- 2. old rice ---------------------------------------------------------
+# ---- 2. files ----------------------------------------------------------------
 
-mapfile -t OLD_FOUND < <(old_rice_found | sort -u)
-if [ "${#OLD_FOUND[@]}" -eq 0 ]; then
-    say "2. No old rice found"
-else
-    say "2. Leftovers of an old rice found"
-    info "These belong to an old rice (old AI rice or the old glass/flat look); they would start it again or get in the way:"
-    for rel in "${OLD_FOUND[@]}"; do info "  ~/$rel"; done
-    info "They are moved to $BACKUP/old-rice (nothing is deleted)."
-    move_old=1
-    if [ "$ASSUME_YES" -eq 0 ]; then
-        printf '    Move them? [Y/n] '
-        read -r answer < "$TTY"
-        case "$answer" in n|N|no|nein) move_old=0 ;; esac
-    fi
-    if [ "$move_old" -eq 1 ]; then
-        for rel in "${OLD_FOUND[@]}"; do
-            case "$rel" in
-                .config/systemd/user/*) systemctl --user disable --now "$(basename "$rel")" >/dev/null 2>&1 || true ;;
-            esac
-            mkdir -p "$BACKUP/old-rice/$(dirname "$rel")"
-            mv "$HOME/$rel" "$BACKUP/old-rice/$rel"
-        done
-        info "${#OLD_FOUND[@]} old things moved; nothing of the old rice starts anymore after logging in again"
-    else
-        info "left as they are"
-    fi
-fi
-
-
-# ---- 3. files ------------------------------------------------------------
-
-say "3. Copying files"
-[ "$HOME" != "$OLD_HOME" ] && info "your home folder is $HOME: $OLD_HOME in my configs is changed to it"
-
-# another Neovim config (no lazyvim.json = not LazyVim): its files would mix with mine,
-# so it is moved into the backup as a whole, with its plugins and data (nothing is deleted)
-OLD_NVIM=0
-if [ -d "$HOME/.config/nvim" ] && [ ! -e "$HOME/.config/nvim/lazyvim.json" ]; then
-    for rel in .config/nvim .local/share/nvim .local/state/nvim .cache/nvim; do
-        [ -e "$HOME/$rel" ] || continue
-        mkdir -p "$BACKUP/old-nvim/$(dirname "$rel")"
-        mv "$HOME/$rel" "$BACKUP/old-nvim/$rel"
-    done
-    OLD_NVIM=1
-    info "another Neovim config was there: moved to $BACKUP/old-nvim (config, plugins, data)"
-fi
-
-# monitor lines an earlier run of this script wrote (used when the monitors can't be read now)
+say "2. Files"
+# monitor lines an earlier run wrote (used when Hyprland can't be asked now)
 PREV_MONITORS=""
-if grep -qs '^-- set by install.sh for this PC' "$HOME/.config/hypr/hyprland.lua"; then
-    PREV_MONITORS="$(grep -E '^hl\.monitor\(' "$HOME/.config/hypr/hyprland.lua" || true)"
+if grep -qs '^-- set by install.sh for this PC' "$HOME/.config/hypr/misc.lua"; then
+    PREV_MONITORS="$(grep -E '^hl\.monitor\(' "$HOME/.config/hypr/misc.lua" | grep -v 'output = ""' || true)"
 fi
-
-# this PC's monitors, keyboard and name: found now, written while copying (step 4 shows them)
 detect_monitors
 detect_keyboard
-detect_name
 
-# config folders -> ~/.config/<folder>
-for dir in "$VAULT"/*/; do
-    dir="${dir%/}"
-    name="$(basename "$dir")"
-    [ "$name" = ".git" ] && continue
-    in_list "$name" "${SKIP_DIRS[@]}" && continue
-    while IFS= read -r -d '' f; do
-        put_file "$f" "$HOME/.config/${f#"$VAULT"/}"
-    done < <(find "$dir" -type f -print0)
-done
-
-# single files -> ~/.config (starship prompt, default apps, DXVK low latency)
-put_file "$VAULT/starship.toml" "$HOME/.config/starship.toml"
-put_file "$VAULT/mimeapps.list" "$HOME/.config/mimeapps.list"
+put_file "$VAULT/hypr/misc.lua" "$HOME/.config/hypr/misc.lua"
+for f in "$VAULT"/MangoHud/*.conf; do put_file "$f" "$HOME/.config/MangoHud/$(basename "$f")"; done
 put_file "$VAULT/dxvk.conf" "$HOME/.config/dxvk.conf"
-
-# home/ -> ~ (scripts in ~/.local/bin, Zen starter in ~/.local/share/applications, ~/.zshrc)
+put_file "$VAULT/mimeapps.list" "$HOME/.config/mimeapps.list"
 while IFS= read -r -d '' f; do
     put_file "$f" "$HOME/${f#"$VAULT"/home/}"
 done < <(find "$VAULT/home" -type f -print0)
+mkdir -p "$HOME/Pictures/Screenshots" "$HOME/Wallpapers"
+info "$COPIED written, $SAME were already the same"
 
-# theme switcher (rice-theme, Super + T): every program reads its colours through the link
-# ~/.config/themes/current, btop and cava through their own link to it. The loops above copy
-# only real files, not links, so the links are made here. A theme already picked here stays.
-THEMES_DIR="$HOME/.config/themes"
-THEME="$(basename "$(readlink "$THEMES_DIR/current" 2>/dev/null)")"
-if [ -z "$THEME" ] || [ ! -d "$THEMES_DIR/$THEME" ]; then
-    THEME=catppuccin-mocha
-fi
-ln -sfn "$THEME" "$THEMES_DIR/current"
-mkdir -p "$HOME/.config/btop/themes" "$HOME/.config/cava/themes"
-ln -sfn ../../themes/current/btop.theme "$HOME/.config/btop/themes/current.theme"
-ln -sfn ../../themes/current/cava "$HOME/.config/cava/themes/current"
-# starship can't load other files: its palette line has to name the same theme
-sed -i "s/^palette = .*/palette = \"$THEME\"/" "$HOME/.config/starship.toml"
-info "colour theme: $THEME (switch with Super + T, or: rice-theme <name>)"
-
-info "$COPIED files copied, $BACKED_UP old versions backed up"
-
-# ---- 4. fit to this PC ---------------------------------------------------
-
-say "4. Fitted to this PC"
 if [ "${#MON_LINES[@]}" -eq 0 ]; then
-    warn "no monitor found: hyprland.lua keeps mine (DP-1, 2560x1440 at 170 Hz), other monitors get Hyprland's default"
-elif [ "$MON_EXACT" -eq 0 ] && [ "$ME" = "$(basename "$OLD_HOME")" ]; then
-    info "monitors: my line in hyprland.lua stays (only the names were readable here)"
+    warn "no monitor found: misc.lua keeps mine (DP-1, 2560x1440 at 170 Hz)"
 elif [ "$MON_SAME" -eq 1 ]; then
-    info "monitors $MON_HOW: the lines in hyprland.lua already fit (${#MON_LINES[@]} monitor(s), same resolution and refresh rate)"
+    info "monitors: the lines in misc.lua already fit"
+elif [ "$MON_EXACT" -eq 0 ]; then
+    warn "monitors $MON_HOW: start this once more inside Hyprland (./install.sh --no-packages)"
 else
-    info "monitors $MON_HOW (${#MON_LINES[@]} in hyprland.lua, at the end):"
-    for line in "${MON_LINES[@]}"; do info "  $line"; done
-    if [ -n "$MON_ORDER" ] && [ "${#MON_LINES[@]}" -gt 1 ]; then
-        info "  arrangement left to right: $MON_ORDER (wrong? swap the position values in hyprland.lua)"
-    fi
+    info "monitors $MON_HOW, left to right: $MON_ORDER"
 fi
-if [ -n "$FIT_CAP" ]; then
-    info "MangoHud FPS limit $FIT_CAP for $FIT_HZ Hz (mine: $MY_FPS_CAP for 170 Hz; files with their own limit stay)"
-else
-    info "MangoHud FPS limit stays $MY_FPS_CAP for now (refresh rate unknown)"
-fi
-if [ "$MON_EXACT" -eq 0 ] || [ "${#MON_LINES[@]}" -eq 0 ]; then
-    warn "resolution/refresh rate not readable outside of Hyprland: after the first login into Hyprland run once more:"
-    warn "  ~/config-backup/install.sh --yes --no-packages"
-fi
-if [ -n "$KB_LAYOUT" ]; then
-    info "keyboard: $KB_LAYOUT${KB_VARIANT:+ ($KB_VARIANT)}${KB_OPTIONS:+, options $KB_OPTIONS} from $KB_FROM (hypr/settings.lua)"
-else
-    warn "keyboard layout of this PC not found: settings.lua keeps mine (de)"
-fi
-[ "$FF_NAME" != "Viggo" ] && info "name in fastfetch (ff): $FF_NAME"
-# my SDDM login theme shows the picture from here
-if [ ! -d "$LOCK_PICTURE_DIR" ] || [ ! -w "$LOCK_PICTURE_DIR" ]; then
-    sudo install -d -o "$ME" -g "$(id -gn)" -m 755 "$LOCK_PICTURE_DIR" \
-        && info "folder $LOCK_PICTURE_DIR ready (the login screen shows the picture from there)"
-fi
-if [ -w "$LOCK_PICTURE_DIR" ] && [ ! -e "$LOCK_PICTURE_DIR/current" ]; then
-    install -m 644 "$VAULT/system/usr/share/sddm/themes/rice/background.jpg" "$LOCK_PICTURE_DIR/current" \
-        && info "login screen picture: the one of my SDDM theme (yours: copy a picture to $LOCK_PICTURE_DIR/current)"
-fi
+info "MangoHud: FPS limit ${FIT_CAP:-$MY_FPS_CAP}${FIT_HZ:+ for $FIT_HZ Hz}"
+if [ -n "$KB_LAYOUT" ]; then info "keyboard: $KB_LAYOUT${KB_VARIANT:+ ($KB_VARIANT)} from $KB_FROM"
+else warn "keyboard layout not found: misc.lua keeps mine (de)"; fi
 
-# ---- 5. system -----------------------------------------------------------
+# ---- 3. system ---------------------------------------------------------------
 
-say "5. System (as root; a replaced file is kept as <file>.bak-rice next to it)"
-
-fit_sddm
-
-# MangoHud + low latency lines in /etc/environment (the NVIDIA ones only with NVIDIA)
+say "3. System"
 for line in "${ENV_LINES[@]}"; do
-    # MangoHud for OpenGL through LD_PRELOAD only if MangoHud is there (else every program would complain)
+    # without MangoHud every program would complain about this line
     if [[ "$line" == LD_PRELOAD=* ]] && [ ! -e /usr/lib/mangohud/libMangoHud_opengl.so ]; then
-        warn "MangoHud is not installed: LD_PRELOAD line left out (run install.sh again after installing mangohud)"
+        warn "MangoHud is not installed: LD_PRELOAD left out"
         continue
     fi
     env_line "${line//__HOME__/$HOME}"
 done
-if has_nvidia; then
-    for line in "${ENV_LINES_NVIDIA[@]}"; do
-        env_line "$line"
-    done
-else
-    info "no NVIDIA card: __GL_SYNC_TO_VBLANK, __GL_MaxFramesAllowed and PROTON_ENABLE_NVAPI not set"
-fi
-if [ "$ENV_ADDED" -gt 0 ]; then
-    info "$ENV_ADDED lines added to $ENV_FILE (active after the next login)"
-fi
+if has_nvidia; then for line in "${ENV_LINES_NVIDIA[@]}"; do env_line "$line"; done; fi
 
-# "Ultra low latency" in every game: Vulkan layer low_latency_layer-noapi, built from
-# source. Check it in a running game with: lll-check
 if [ "$DO_PACKAGES" -eq 1 ]; then
-    # the AUR package has the same layer name: Vulkan would load only one of the two
-    if pacman -Q vulkan-low-latency-layer >/dev/null 2>&1; then
-        warn "vulkan-low-latency-layer (AUR) is installed and has the same layer name as low_latency_layer-noapi"
-        warn "  remove it: sudo pacman -Rns vulkan-low-latency-layer"
-    fi
-    if [ -d "$LLL_DIR/.git" ]; then
-        git -C "$LLL_DIR" pull --ff-only >/dev/null 2>&1 || warn "could not update $LLL_DIR, building the copy that is there"
+    # the AUR package has the same layer name, Vulkan would load only one of the two
+    pacman -Q vulkan-low-latency-layer >/dev/null 2>&1 \
+        && warn "remove the other low latency layer: sudo pacman -Rns vulkan-low-latency-layer"
+    mkdir -p "$(dirname "$LLL_DIR")"
+    if get_repo "$LLL_REPO" "$LLL_DIR" >/dev/null 2>&1 \
+        && cmake -S "$LLL_DIR" -B "$LLL_DIR/build" >/dev/null \
+        && cmake --build "$LLL_DIR/build" >/dev/null \
+        && sudo cmake --install "$LLL_DIR/build" >/dev/null; then
+        info "low latency layer built and installed (/usr/local, source in ${LLL_DIR/#"$HOME"/\~})"
     else
-        mkdir -p "$(dirname "$LLL_DIR")"
-        git clone --depth 1 "$LLL_REPO" "$LLL_DIR" >/dev/null 2>&1 || warn "could not download low_latency_layer-noapi"
-    fi
-    if [ -f "$LLL_DIR/CMakeLists.txt" ]; then
-        if cmake -S "$LLL_DIR" -B "$LLL_DIR/build" >/dev/null \
-            && cmake --build "$LLL_DIR/build" >/dev/null \
-            && sudo cmake --install "$LLL_DIR/build" >/dev/null; then
-            info "low latency layer built and installed (/usr/local, source in $LLL_DIR)"
-        else
-            warn "could not build the low latency layer, see the output above"
-        fi
+        warn "the low latency layer could not be built"
     fi
 fi
 
 fit_shell
-fit_system_tweaks
 fit_maxperf
-[ "$SYS_CHANGED" -gt 0 ] && info "$SYS_CHANGED system files written"
-
-# ---- 6. apps and extras ---------------------------------------------------
-
-say "6. Apps and extras"
-
-if command -v systemctl >/dev/null && systemctl list-unit-files bluetooth.service >/dev/null 2>&1; then
-    sudo systemctl enable --now bluetooth.service && info "bluetooth starts at boot"
+if systemctl list-unit-files bluetooth.service >/dev/null 2>&1; then
+    sysd enable --now bluetooth.service && info "bluetooth starts at boot"
 fi
-# GameMode may only change CPU settings (governor, P-cores, split lock) for members of
-# the group gamemode, otherwise pkexec refuses ("This incident has been reported")
-if getent group gamemode >/dev/null && ! id -nG "$ME" | tr ' ' '\n' | grep -qx gamemode; then
-    sudo usermod -aG gamemode "$ME" && info "added $ME to the group gamemode (active after logging in again)"
-fi
-if command -v xdg-mime >/dev/null; then
-    xdg-mime default org.gnome.Nautilus.desktop inode/directory && info "Nautilus is the default file manager"
-fi
-if command -v gsettings >/dev/null; then
-    # Wayland GTK apps read theme, cursor and font from here (my colours are in gtk-3.0/ and gtk-4.0/)
-    gsettings set org.gnome.desktop.interface gtk-theme 'adw-gtk3-dark' 2>/dev/null \
-        && gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark' 2>/dev/null \
-        && gsettings set org.gnome.desktop.interface cursor-theme "$CURSOR" 2>/dev/null \
-        && gsettings set org.gnome.desktop.interface cursor-size 24 2>/dev/null \
-        && gsettings set org.gnome.desktop.interface font-name "$UI_FONT" 2>/dev/null \
-        && gsettings set org.gnome.desktop.interface document-font-name "$UI_FONT" 2>/dev/null \
-        && gsettings set org.gnome.desktop.interface monospace-font-name 'JetBrainsMono Nerd Font 11' 2>/dev/null \
-        && info "GTK: theme adw-gtk3-dark, dark mode, cursor $CURSOR 24, font $UI_FONT"
-    # text snapped to the pixel grid (same as gtk-4.0/settings.ini); grayscale = no "Smooth text"
-    gsettings set org.gnome.desktop.interface font-hinting 'slight' 2>/dev/null || true
-    gsettings set org.gnome.desktop.interface font-antialiasing 'grayscale' 2>/dev/null || true
-    if gsettings range org.gnome.desktop.interface font-rendering >/dev/null 2>&1; then
-        gsettings set org.gnome.desktop.interface font-rendering 'manual' 2>/dev/null || true
+
+# ---- 4. rice -----------------------------------------------------------------
+
+say "4. Rice"
+if [ "$ASSUME_YES" -eq 1 ]; then
+    info "skipped with --yes. Later: git clone $RICE_REPO, then ./install.sh glass in it"
+elif get_repo "$RICE_REPO" "$RICE_DIR"; then
+    rices=()
+    for d in "$RICE_DIR"/*/hypr/hyprland.lua; do rices+=("$(basename "$(dirname "$(dirname "$d")")")"); done
+    printf '    Which rice? (%s, empty = none) ' "$(IFS=,; echo "${rices[*]}" | sed 's/,/, /g')"
+    read -r answer < "$TTY" || answer=""
+    if [ -n "$answer" ]; then
+        opts=()
+        [ "$DO_PACKAGES" -eq 1 ] || opts+=(--no-packages)
+        bash "$RICE_DIR/install.sh" "$answer" "${opts[@]}" < "$TTY" || warn "the rice was not installed"
     fi
-    # no blueman icon in the tray (Waybar has its own bluetooth module); blueman-applet keeps running
-    gsettings set org.blueman.general plugin-list '["!StatusNotifierItem"]' 2>/dev/null \
-        && info "blueman tray icon off"
+else
+    warn "could not get $RICE_REPO"
 fi
-mkdir -p "$HOME/Pictures/Screenshots" "$HOME/Wallpapers" && info "folders ~/Pictures/Screenshots and ~/Wallpapers ready"
-if command -v fc-cache >/dev/null; then
-    fc-cache -f >/dev/null && info "font cache rebuilt (Inter + JetBrainsMono in SemiBold, fontconfig/fonts.conf)"
-fi
-
-# Discord: Vencord (it loads the Catppuccin theme from catppuccin-apps.sh)
-if [ "$DO_PACKAGES" -eq 1 ] && pacman -Q discord >/dev/null 2>&1; then
-    vi="$(mktemp)"
-    if curl -fsSL -o "$vi" https://github.com/Vencord/Installer/releases/latest/download/VencordInstallerCli-linux \
-        && chmod +x "$vi" && timeout 300 sudo "$vi" -install -branch stable >/dev/null 2>&1; then
-        info "Discord: Vencord installed (Discord updated itself and the theme is gone? run install.sh again)"
-    else
-        warn "Vencord could not be installed by itself; do it by hand (see the end)"
-        VENCORD_MANUAL=1
-    fi
-    rm -f "$vi"
-fi
-
-# Catppuccin for the apps (asks first)
-fit_app_themes
 
 say "Done"
-[ "$BACKED_UP" -gt 0 ] || [ "${#OLD_FOUND[@]}" -gt 0 ] || [ "$OLD_NVIM" -eq 1 ] && info "backup of everything replaced or moved: $BACKUP"
-info "Reboot now: SDDM with my theme, zsh, the environment variables, zram and the GPU settings load at boot."
-info "Neovim: the first start of nvim downloads LazyVim and its plugins (needs internet, takes a moment)."
-info "After a Steam update run $VAULT/catppuccin-apps.sh steam again (Steam renames its classes)."
-if [ "$VENCORD_MANUAL" -eq 1 ]; then
-    info "Discord by hand: close Discord, then:"
-    info "  curl -L -o ~/vencord-installer https://github.com/Vencord/Installer/releases/latest/download/VencordInstallerCli-linux && chmod +x ~/vencord-installer && sudo ~/vencord-installer -install -branch stable"
-fi
+[ "$SAVED" -gt 0 ] && info "old files: ${BACKUP/#"$HOME"/\~}"
+info "Restart the PC: /etc/environment and the graphics card service load at boot."
